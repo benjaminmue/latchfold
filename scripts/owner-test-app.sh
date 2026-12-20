@@ -109,21 +109,35 @@ step "8. Settings gate" \
     "Open LatchFold from ~/Applications again." \
     "Expected: 'LatchFold settings are locked'. A wrong app password is refused." \
     "Enter the app password. Expected: five sections in the sidebar." \
-    "Locked folders: 'Tax 2026' is listed as blocked, with a magnifier button at the end" \
-    "  of the row (tooltip 'Reveal in Finder'). Location reads '~/LatchFoldTest'." \
-    "Wrong password: every stage has a unit menu (minutes, hours, days). Choosing Custom" \
-    "  shows three stages of its own (15 minutes, 1 hour, 1 day). Switch back to Standard." \
-    "Wrong password: Standard is selected. Tick 'Destroy the folder after...':" \
+    "Locked folders: 'Tax 2026' is listed with State 'Blocked until HH:mm', shown in full." \
+    "  Location reads '~/LatchFoldTest'. At the end of the row: the link 'Unblock' and a" \
+    "  magnifier button (tooltip 'Reveal in Finder')." \
+    "Locked folders: drag the window wider. Expected: Folder and Location grow with it, the" \
+    "  table always fills the window, nothing is cut off. Make it narrow again: same." \
+    "Wrong password: Standard is selected and its fields (5, 1, hours) are NOT greyed out." \
+    "  Change 5 to 4 and press Tab. Expected: the selection switches to Custom and keeps 4." \
+    "  Choose Standard (5 again), then Custom: expected the 4 from before. Add a stage and" \
+    "  remove it again with the minus button. Every stage stays on one line, also in German." \
+    "  Switch back to Standard." \
+    "Wrong password: tick 'Destroy the folder after...':" \
     "  expected a confirmation that asks for the app password. Cancel it." \
     "Auto-lock: the first two boxes are ticked and disabled." \
     "Security: tick 'Allow Touch ID for these settings', close the window, open LatchFold" \
     "  again. Expected: the gate now offers 'Unlock with Touch ID'." \
     "Updates: 'Check now' is disabled, with the note 'Updates arrive in a later version'."
 
+step "8b. Unblock from the settings" \
+    "Locked folders: click 'Unblock' in the row of 'Tax 2026'." \
+    "Expected: a sheet 'Lift the block on \"Tax 2026\"?' that asks for the app password" \
+    "  (and offers Touch ID, since step 8 allowed it). Click Cancel: still blocked." \
+    "Click 'Unblock' again and enter a wrong app password: refused, still blocked." \
+    "Enter the app password. Expected: State changes to 'Locked', the Unblock link is gone." \
+    "Expected in Finder: 'Tax 2026' is still the locked item, nothing was opened." \
+    "Double-click it and enter a wrong password once. Expected: '4 attempts left', the count" \
+    "  started over. Close the panel."
+
 step "9. Recovery code" \
-    "The folder is still blocked. To continue now, wait for the block to end, or set the" \
-    "Mac's clock back and forth is NOT needed: simply continue after the time shown." \
-    "Then double-click 'Tax 2026', click 'Use recovery code', enter the noted code." \
+    "Double-click 'Tax 2026', click 'Use recovery code', enter the noted code." \
     "Expected: the folder opens and the panel shows 'Code used. 7 codes left.'"
 
 step "10. Auto-lock" \
