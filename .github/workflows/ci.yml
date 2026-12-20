@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# No job gets more than it asks for below.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, test, package
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Print the toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      # Hosted runners are virtual Macs without a Secure Enclave. The tests that need one
+      # skip themselves, scripts/check-coverage.sh leaves the two Secure Enclave files out of
+      # its sums and says so, and the end-to-end check below cannot run (the app keeps its
+      # configuration under a Secure Enclave key).
+      - name: Look for a Secure Enclave
+        id: enclave
+        run: |
+          if swift scripts/secure-enclave-available.swift; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Secure Enclave on this runner: reduced coverage gate, no end-to-end check."
+          fi
+
+      - name: A distribution build without a public update key must fail
+        run: |
+          printf 'SPARKLE_PUBLIC_KEY_PLACEHOLDER\n' > "$RUNNER_TEMP/placeholder-key"
+          if LATCHFOLD_SPARKLE_PUBLIC_KEY_FILE="$RUNNER_TEMP/placeholder-key" scripts/build-app.sh --distribution; then
+            echo "::error::A distribution build went through without a public update key."
+            exit 1
+          fi
+
+      # A key pair made for this run only. It lets every push rehearse the whole release
+      # path with the real scripts. Nothing built here is published.
+      - name: Make a throw-away update key
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/update-key"
+          swift scripts/make-throwaway-key.swift "$RUNNER_TEMP/update-key/private" "$RUNNER_TEMP/update-key/public"
+          echo "LATCHFOLD_SPARKLE_PUBLIC_KEY_FILE=$RUNNER_TEMP/update-key/public" >> "$GITHUB_ENV"
+
+      - name: Build, test and check coverage
+        run: scripts/build-app.sh --distribution
+
+      - name: End-to-end check
+        if: steps.enclave.outputs.available == 'true'
+        run: scripts/e2e-check.sh
+
+      - name: Build the disk image
+        run: scripts/make-dmg.sh
+
+      - name: Write and sign the update feed
+        run: |
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          scripts/changelog-section.sh "$version" > "$RUNNER_TEMP/notes.md"
+          SPARKLE_ED_PRIVATE_KEY="$(< "$RUNNER_TEMP/update-key/private")" \
+            scripts/make-appcast.sh "dist/LatchFold-$version.dmg" "$version" "$RUNNER_TEMP/notes.md"
+
+      - name: Remove the throw-away key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/update-key"
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, not only the last commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          "$RUNNER_TEMP/gitleaks/gitleaks" version
+
+      # --redact keeps the value of a finding out of the log.
+      - name: Scan the full history
+        run: |
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --redact --no-banner --log-opts="--all" .
+
+      - name: Scan the tracked files
+        run: |
+          mkdir "$RUNNER_TEMP/tree"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/tree"
+          "$RUNNER_TEMP/gitleaks/gitleaks" dir --redact --no-banner "$RUNNER_TEMP/tree"
+
+  dependencies:
+    name: Dependency check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      OSV_SCANNER_VERSION: 2.8.0
+      OSV_SCANNER_SHA256: 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pins and upstream state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-dependencies.sh
+
+      - name: Install osv-scanner
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" --version
+
+      - name: Look up known vulnerabilities
+        run: |
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=Package.resolved

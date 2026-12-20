@@ -86,6 +86,15 @@ extension_registered=0
 installed_extension() { pluginkit -m -v -i "$INSTALLED_EXTENSION_ID" 2> /dev/null || true; }
 readonly INSTALLED_EXTENSION_BEFORE="$(installed_extension)"
 
+# Whether the output of a command mentions this run. The output is taken into a variable
+# first: in a pipe, grep -q stops at the first match, the writer can die of SIGPIPE, and with
+# pipefail a negated check would then pass exactly when it should fail.
+mentions_this_run() {
+    local output
+    output="$("$@")"
+    grep -qF "$WORK_NAME" <<< "$output"
+}
+
 cleanup() {
     local status=$?
     if [[ -n $agent_pid ]] && kill -0 "$agent_pid" 2> /dev/null; then
@@ -96,7 +105,7 @@ cleanup() {
         pluginkit -r "$APPEX" 2> /dev/null || true
     fi
     # A failed run may leave the test image attached. Detach only what lives in our folder.
-    if [[ -d $FOLDER ]] && mount | grep -qF "$WORK_NAME"; then
+    if [[ -d $FOLDER ]] && mentions_this_run mount; then
         hdiutil detach "$FOLDER" > /dev/null 2>&1 || true
     fi
     # Starting the app made macOS register it. Nothing of this repository stays registered.
@@ -223,7 +232,7 @@ agent_pid="$(pgrep -f "$BINARY" | head -1)"
 diskutil eject "$FOLDER" > /dev/null
 wait_for test ! -e "$FOLDER" || fail "the empty folder was left behind after the eject"
 wait_for bash -c '[[ "$(stat -f %Sf "$1")" != *hidden* ]]' _ "$PACKAGE" || fail "the package stayed hidden after the eject"
-! hdiutil info | grep -qF "$WORK_NAME" || fail "the image is still attached after the eject"
+! mentions_this_run hdiutil info || fail "the image is still attached after the eject"
 stop_agent
 
 step "state after the app has quit"
@@ -307,5 +316,5 @@ if [[ $with_snapshots == 1 ]]; then
 fi
 
 step "nothing stays mounted"
-! hdiutil info | grep -qF "$WORK_NAME" || fail "an image of this run is still attached"
-! mount | grep -qF "$WORK_NAME" || fail "a volume of this run is still mounted"
+! mentions_this_run hdiutil info || fail "an image of this run is still attached"
+! mentions_this_run mount || fail "a volume of this run is still mounted"

@@ -13,6 +13,12 @@
 # The one library step that cannot run in automation, unwrapping with a Touch ID bound key,
 # is a CryptoKit call and no function of this package (see scripts/owner-test-touchid.sh).
 #
+# On a Mac without a Secure Enclave (virtual machines, so every hosted CI runner) the suites
+# that create a real Secure Enclave key are skipped by the tests themselves. The two files
+# that exist only to talk to it (SECURE_ENCLAVE_FILES) then cannot be covered and are left
+# out of the sums, with a notice. Everything else is gated exactly as on a real Mac. Whether
+# the Mac has one is measured, there is no switch to pretend.
+#
 # Usage: scripts/check-coverage.sh
 set -euo pipefail
 
@@ -21,6 +27,11 @@ readonly TARGETS=(LatchFoldCore LatchFoldCrypto LatchFoldEngine LatchFoldBridge 
 readonly EXCLUDED=(
     "LatchFold:app entry, AppKit windows and SwiftUI views; needs a window server and user input"
     "LatchFoldFinder:FIFinderSync subclass; only Finder can load and call it"
+)
+# Paths below Sources/ that only run with a Secure Enclave.
+readonly SECURE_ENCLAVE_FILES=(
+    "LatchFoldCrypto/SecureEnclaveKeyProvider.swift"
+    "LatchFoldAppKit/Service/ServiceEnvironment.swift"
 )
 readonly MIN_FUNCTION_PERCENT=100
 readonly MIN_LINE_PERCENT=95
@@ -42,6 +53,17 @@ for directory in Sources/*/; do
         || { echo "error: Sources/$name is neither gated nor excluded with a reason" >&2; exit 2; }
 done
 
+for file in "${SECURE_ENCLAVE_FILES[@]}"; do
+    [[ -f "Sources/$file" ]] || { echo "error: Sources/$file is listed but does not exist" >&2; exit 2; }
+done
+# JSON list of the files left out of the sums: empty on a Mac with a Secure Enclave.
+ungated_files='[]'
+if ! swift scripts/secure-enclave-available.swift; then
+    ungated_files="$(printf '%s\n' "${SECURE_ENCLAVE_FILES[@]}" | jq -R . | jq -sc .)"
+    echo "NOTICE: this Mac has no Secure Enclave. Not gated in this run: ${SECURE_ENCLAVE_FILES[*]}" >&2
+fi
+readonly ungated_files
+
 # A failing test makes swift test exit non-zero, and set -e stops the script right here.
 swift test --enable-code-coverage
 
@@ -59,9 +81,10 @@ check_target() {
     local fn_covered fn_total line_covered line_total fn_percent line_percent result=0
 
     # One row per source file: path, functions covered/total, lines covered/total.
-    rows="$(jq -r --arg dir "/$dir/" '
+    rows="$(jq -r --arg dir "/$dir/" --arg target "$target" --argjson ungated "$ungated_files" '
         .data[0].files[]
         | select(.filename | contains($dir))
+        | select(($target + "/" + (.filename | split($dir)[1])) as $file | $ungated | index($file) | not)
         | [ (.filename | split($dir)[1]),
             .summary.functions.covered, .summary.functions.count,
             .summary.lines.covered, .summary.lines.count ]
@@ -92,10 +115,11 @@ check_target() {
     # Integer comparison on the raw counts, so rounding can never turn 99.99 % into a pass.
     if (( fn_covered * 100 < fn_total * MIN_FUNCTION_PERCENT )); then
         echo "FAIL: $target function coverage $fn_percent % is below $MIN_FUNCTION_PERCENT %. Uncovered functions:" >&2
-        jq -r --arg dir "/$dir/" '
+        jq -r --arg dir "/$dir/" --arg target "$target" --argjson ungated "$ungated_files" '
             .data[0].functions[]
             | select(.count == 0)
             | select(.filenames[0] | contains($dir))
+            | select(($target + "/" + (.filenames[0] | split($dir)[1])) as $file | $ungated | index($file) | not)
             | "  \(.filenames[0] | split($dir)[1]):\(.regions[0][0])  \(.name)"' "$report" | sort -u >&2
         result=1
     fi
@@ -118,5 +142,8 @@ echo "Excluded from the gate:"
 for entry in "${EXCLUDED[@]}"; do
     printf '  %-18s %s\n' "${entry%%:*}" "${entry#*:}"
 done
+if [[ "$ungated_files" != '[]' ]]; then
+    echo "NOTICE: reduced gate, no Secure Enclave. Not gated: ${SECURE_ENCLAVE_FILES[*]}"
+fi
 echo
 exit "$status"
