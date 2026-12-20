@@ -55,6 +55,34 @@ import Testing
         }
     }
 
+    /// Regression: auf einem Volume sind `.fseventsd` und `.Spotlight-V100` nicht lesbar. Was
+    /// ausgelassen wird, darf deshalb gar nicht erst geöffnet werden.
+    @Test(arguments: [false, true])
+    func ignoredNamesAreNeverOpened(hashing: Bool) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let expected = try TreeManifest.scan(folder, hashing: hashing)
+            try UnreadableSystemItems.plant(in: folder)
+            #expect(try TreeManifest.scan(folder, hashing: hashing, ignoring: VolumeRoot.systemNames) == expected)
+        }
+    }
+
+    /// Unlesbares, das nicht ausgelassen wird, bleibt ein Fehler: an der Wurzel und weiter unten.
+    @Test func unreadableFoldersThatAreNotIgnoredThrow() throws {
+        try withSandbox { sandbox in
+            let top = try sandbox.makeFolder("top")
+            try UnreadableSystemItems.plant(in: top)
+            #expect(throws: (any Error).self) { try TreeManifest.scan(top, hashing: false) }
+            #expect(throws: (any Error).self) { try TreeManifest.scan(top, hashing: false, ignoring: [".fseventsd"]) }
+
+            let deep = try sandbox.makeFolder("deep")
+            try UnreadableSystemItems.plant(in: deep.appendingPathComponent("sub"))
+            #expect(throws: (any Error).self) {
+                try TreeManifest.scan(deep, hashing: false, ignoring: VolumeRoot.systemNames)
+            }
+        }
+    }
+
     /// Ein Link auf einen Ordner zählt als Link. Was dahinter liegt, gehört nicht zum Baum.
     @Test func doesNotFollowSymbolicLinks() throws {
         try withSandbox { sandbox in
@@ -273,6 +301,42 @@ import Testing
             try VolumeRoot.stripSystemItems(from: sandbox.root)
             #expect(try Set(files.subpathsOfDirectory(atPath: sandbox.root.path)) == ["keep.txt", "sub", "sub/.Trashes"])
             #expect(!FinderInfo.hasCustomIcon(at: sandbox.root))
+        }
+    }
+
+    @Test func findsReservedNamesWithoutOpeningThem() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            #expect(try VolumeRoot.firstSystemName(in: folder) == nil)
+            try FileManager.default.createDirectory(
+                at: folder.appendingPathComponent("sub/.Trashes"), withIntermediateDirectories: true
+            )
+            #expect(try VolumeRoot.firstSystemName(in: folder) == nil)
+            try UnreadableSystemItems.plant(in: folder)
+            #expect(try VolumeRoot.firstSystemName(in: folder) == ".Spotlight-V100")
+            #expect(throws: (any Error).self) { try VolumeRoot.firstSystemName(in: sandbox.url("missing")) }
+        }
+    }
+
+    @Test func disablingTheEventLogWritesTheSwitchFile() throws {
+        try withSandbox { sandbox in
+            let switchFile = sandbox.url(".fseventsd/no_log")
+            VolumeRoot.disableEventLog(at: sandbox.root)
+            #expect(exists(switchFile))
+            // Ein zweites Mal ändert nichts.
+            VolumeRoot.disableEventLog(at: sandbox.root)
+            let names = try FileManager.default.contentsOfDirectory(atPath: sandbox.url(".fseventsd").path)
+            #expect(names == ["no_log"])
+        }
+    }
+
+    /// War der Dienst schneller, gehört der Ordner root. Das Abschalten gibt dann still auf.
+    @Test func disablingTheEventLogGivesUpOnAnUnreadableFolder() throws {
+        try withSandbox { sandbox in
+            try UnreadableSystemItems.plant(in: sandbox.root)
+            VolumeRoot.disableEventLog(at: sandbox.root)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sandbox.url(".fseventsd").path)
+            #expect(!exists(sandbox.url(".fseventsd/no_log")))
         }
     }
 

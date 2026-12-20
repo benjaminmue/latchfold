@@ -31,8 +31,32 @@ enum VolumeRoot {
     /// Einträge direkt unter der Wurzel, die das System oder LatchFold selbst anlegen.
     /// Sie zählen beim Vergleich nicht mit und werden nicht in den Ordner zurückkopiert.
     static let systemNames: Set<String> = [
-        iconFileName, ".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
+        iconFileName, eventLogDirectoryName, ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
     ]
+
+    /// Ordner, in dem der Dienst fseventsd sein Protokoll der Änderungen führt.
+    static let eventLogDirectoryName = ".fseventsd"
+    /// Liegt diese Datei im Ordner, führt fseventsd auf dem Volume kein Protokoll.
+    static let eventLogSwitchFileName = "no_log"
+
+    /// Erster reservierter Name direkt unter `folder`, in fester Reihenfolge. Der Eintrag
+    /// selbst wird nicht geöffnet, er darf also unlesbar sein.
+    static func firstSystemName(in folder: URL) throws -> String? {
+        try systemNames.intersection(FileManager.default.contentsOfDirectory(atPath: folder.path)).sorted().first
+    }
+
+    /// Schaltet das Protokoll von fseventsd auf einem frisch eingehängten Volume ab.
+    ///
+    /// Sonst legt der Dienst `.fseventsd` als root an, unlesbar für den Benutzer. Das gelingt
+    /// nicht immer, der Dienst kann schneller sein. Deshalb ist es nur eine Vorsorge: wer die
+    /// Wurzel eines Volumes liest, muss die Namen aus `systemNames` trotzdem auslassen.
+    static func disableEventLog(at root: URL) {
+        let directory = root.appendingPathComponent(eventLogDirectoryName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        FileManager.default.createFile(
+            atPath: directory.appendingPathComponent(eventLogSwitchFileName).path, contents: nil
+        )
+    }
 
     /// Name der Datei, in der Finder das eigene Icon eines gewöhnlichen Ordners ablegt.
     private static let folderIconFileName = "Icon\r"

@@ -32,29 +32,42 @@ struct TreeManifest: Equatable, Sendable {
 
     /// Liest den Baum unter `root`. Symbolischen Links wird nicht gefolgt.
     ///
+    /// Ausgelassene Namen werden gar nicht erst geöffnet: auf einem eingehängten Volume gehören
+    /// `.fseventsd` und `.Spotlight-V100` root und sind für den Benutzer nicht lesbar. Alles
+    /// andere, das sich nicht lesen lässt, ist ein Fehler.
+    ///
     /// - Parameters:
     ///   - hashing: Dateien lesen und SHA-256 bilden. Ohne das werden nur Grössen erfasst.
     ///   - rootNamesToIgnore: Namen direkt unter der Wurzel, die samt Inhalt ausgelassen werden.
     static func scan(_ root: URL, hashing: Bool, ignoring rootNamesToIgnore: Set<String> = []) throws -> TreeManifest {
         let files = FileManager.default
         var entries: [String: Entry] = [:]
-        for path in try files.subpathsOfDirectory(atPath: root.path) {
-            let topLevelName = path.prefix { $0 != "/" }
-            if rootNamesToIgnore.contains(String(topLevelName)) { continue }
-            let url = root.appendingPathComponent(path)
-            let attributes = try files.attributesOfItem(atPath: url.path)
-            switch (attributes[.type] as? FileAttributeType, attributes[.size] as? NSNumber) {
-            case (.typeDirectory, _):
-                entries[path] = .directory
-            case (.typeRegular, let size?):
-                entries[path] = .file(size: size.int64Value, digest: hashing ? try digest(of: url) : nil)
-            case (.typeSymbolicLink, _):
-                entries[path] = .symbolicLink(destination: try files.destinationOfSymbolicLink(atPath: url.path))
-            default:
-                entries[path] = .other
+        for name in try files.contentsOfDirectory(atPath: root.path) where !rootNamesToIgnore.contains(name) {
+            let entry = try self.entry(at: root.appendingPathComponent(name), hashing: hashing)
+            entries[name] = entry
+            guard entry == .directory else { continue }
+            for subpath in try files.subpathsOfDirectory(atPath: root.appendingPathComponent(name).path) {
+                let path = name + "/" + subpath
+                entries[path] = try self.entry(at: root.appendingPathComponent(path), hashing: hashing)
             }
         }
         return TreeManifest(entries: entries)
+    }
+
+    /// Art und Grösse eines einzelnen Eintrags. Ein symbolischer Link zählt als Link.
+    private static func entry(at url: URL, hashing: Bool) throws -> Entry {
+        let files = FileManager.default
+        let attributes = try files.attributesOfItem(atPath: url.path)
+        switch (attributes[.type] as? FileAttributeType, attributes[.size] as? NSNumber) {
+        case (.typeDirectory, _):
+            return .directory
+        case (.typeRegular, let size?):
+            return .file(size: size.int64Value, digest: hashing ? try digest(of: url) : nil)
+        case (.typeSymbolicLink, _):
+            return .symbolicLink(destination: try files.destinationOfSymbolicLink(atPath: url.path))
+        default:
+            return .other
+        }
     }
 
     /// Erster Pfad in fester Reihenfolge, der fehlt, überzählig ist oder abweicht.

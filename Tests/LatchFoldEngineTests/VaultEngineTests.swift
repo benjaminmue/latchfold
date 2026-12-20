@@ -664,8 +664,10 @@ private func visibleNames(in directory: URL) throws -> [String] {
     @Test func damagedCopyIsDetectedBeforeThePackageIsDeleted() throws {
         try withSandbox { sandbox in
             let (package, vault, original) = try lockedFolder(sandbox, engine: sandbox.engine())
+            // Kopiert wird Eintrag für Eintrag, das Ziel ist also der Ordner `sub` selbst.
             let tampering = TamperingRunner { destination in
-                try FileManager.default.removeItem(at: destination.appendingPathComponent("sub/b.bin"))
+                guard destination.lastPathComponent == "sub" else { return }
+                try FileManager.default.removeItem(at: destination.appendingPathComponent("b.bin"))
             }
             #expect(throws: VaultError.verificationFailed(relativePath: "sub/b.bin")) {
                 try sandbox.engine(images: DiskutilImageTool(runner: tampering))
@@ -753,6 +755,196 @@ private func visibleNames(in directory: URL) throws -> [String] {
             #expect(FinderInfo.hasCustomIcon(at: folder))
             #expect(exists(folder.appendingPathComponent("Icon\r")))
             #expect(!exists(folder.appendingPathComponent(".VolumeIcon.icns")))
+        }
+    }
+}
+
+/// Regression aus dem Abnahmetest: auf einem eingehängten Volume legt macOS `.fseventsd` und
+/// `.Spotlight-V100` als root an. Der Benutzer kann sie nicht lesen, und kein Vorgang darf
+/// daran scheitern. Nachgestellt ohne root mit `chmod 000`.
+@Suite(.serialized) struct VaultEngineUnreadableSystemItemsTests {
+    /// Sperrt den Ordner. Die unlesbaren Systemordner entstehen im frisch eingehängten Image,
+    /// also bevor kopiert und geprüft wird, und bleiben danach im Image.
+    private func lockPlantingSystemItems(_ sandbox: Sandbox, engine: VaultEngine, folder: URL) throws -> (VaultPackage, NewVault) {
+        let vault = try TestVault.shared.get()
+        let mountpoint = sandbox.url(".\(folder.lastPathComponent).latchfold-locking/mount")
+        let recorder = StepRecorder()
+        let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { step in
+            try recorder.handle(step)
+            if step == .imageAttached {
+                #expect(MountTable.isMountpoint(mountpoint))
+                try UnreadableSystemItems.plant(in: mountpoint)
+            }
+        }
+        #expect(recorder.steps == VaultStep.lockSequence)
+        return (package, vault)
+    }
+
+    private func expectUnreadableSystemItems(in folder: URL) {
+        for name in UnreadableSystemItems.names {
+            #expect(exists(folder.appendingPathComponent(name)))
+            #expect(throws: (any Error).self) {
+                try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(name).path)
+            }
+        }
+    }
+
+    @Test(arguments: ToolKind.allCases)
+    func lockUnlockRelockRemoveProtection(kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let commands = ScriptedRunner { try ProcessCommandRunner().run($0) }
+            let engine = sandbox.engine(images: kind.tool(runner: commands))
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+
+            let (package, vault) = try lockPlantingSystemItems(sandbox, engine: engine, folder: folder)
+            #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
+            try #expect(visibleNames(in: sandbox.journalDirectory).isEmpty)
+
+            // Entsperren: der Inhalt ist da, die Systemordner auch, und sie sind nicht lesbar.
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            expectUnreadableSystemItems(in: folder)
+            #expect(try contents(of: folder) == original)
+            #expect(!OpenFileScanner.scan(below: folder).hasOpenFiles)
+
+            // Ändern und wieder sperren.
+            try Data("added later".utf8).write(to: folder.appendingPathComponent("later.txt"))
+            let modified = try contents(of: folder)
+            try engine.relock(package: package)
+            #expect(!exists(folder))
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            expectUnreadableSystemItems(in: folder)
+            #expect(try contents(of: folder) == modified)
+            try engine.relock(package: package)
+
+            // Schutz aufheben: ein gewöhnlicher Ordner mit demselben Inhalt, ohne Reste des Volumes.
+            let recorder = StepRecorder()
+            try engine.removeProtection(package: package, folderKey: vault.folderKey, progress: recorder.handle)
+            #expect(recorder.steps == VaultStep.removeProtectionSequence)
+            #expect(try visibleNames(in: sandbox.root) == ["Tax 2026", "journal"])
+            try #expect(visibleNames(in: sandbox.journalDirectory).isEmpty)
+            #expect(!MountTable.isMountpoint(folder))
+            #expect(try TreeManifest.scan(folder, hashing: true) == modified)
+            #expect(VolumeRoot.systemNames.allSatisfy { !exists(folder.appendingPathComponent($0)) })
+            let attributes = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("a.txt").path)
+            #expect(attributes[.posixPermissions] as? Int == 0o600)
+            #expect(getxattr(folder.appendingPathComponent("a.txt").path, "ch.bebamu.test", nil, 0, 0, 0) == 4)
+
+            // Aus dem Volume heraus liest `ditto` nie die Wurzel und nie einen Systemordner.
+            let volumeMount = package.url.appendingPathComponent("mount").path
+            let copiedOut = commands.commands
+                .filter { $0.executable == "/usr/bin/ditto" }
+                .compactMap(\.arguments.first)
+                .filter { $0 == volumeMount || $0.hasPrefix(volumeMount + "/") }
+            #expect(Set(copiedOut) == [volumeMount + "/empty", volumeMount + "/sub"])
+        }
+    }
+
+    /// Kopieren aus einem Baum mit unlesbaren Systemordnern, ohne Image: nur der Inhalt kommt an.
+    @Test func copyingOutLeavesSystemItemsBehind() throws {
+        try withSandbox { sandbox in
+            let volume = try sandbox.makeFolder("volume")
+            try FileManager.default.createSymbolicLink(
+                atPath: volume.appendingPathComponent("to-sub").path, withDestinationPath: "sub"
+            )
+            let expected = try TreeManifest.scan(volume, hashing: true)
+            try FileManager.default.createDirectory(
+                at: volume.appendingPathComponent(".Trashes/501"), withIntermediateDirectories: true
+            )
+            try Data("gone".utf8).write(to: volume.appendingPathComponent(".Trashes/501/gone.txt"))
+            try Data("icon".utf8).write(to: volume.appendingPathComponent(VolumeRoot.iconFileName))
+            try UnreadableSystemItems.plant(in: volume)
+
+            let copy = sandbox.url("copy")
+            try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: false)
+            let engine = sandbox.engine()
+            try engine.copyVolumeContents(of: volume, to: copy)
+
+            #expect(try TreeManifest.scan(copy, hashing: true) == expected)
+            #expect(expected.entries["to-sub"] == .symbolicLink(destination: "sub"))
+            try engine.verify(copy: copy, against: volume)
+            let attributes = try FileManager.default.attributesOfItem(atPath: copy.appendingPathComponent("a.txt").path)
+            #expect(attributes[.posixPermissions] as? Int == 0o600)
+            #expect(getxattr(copy.appendingPathComponent("a.txt").path, "ch.bebamu.test", nil, 0, 0, 0) == 4)
+        }
+    }
+
+    /// Unlesbarer Inhalt des Benutzers ist dagegen ein Fehler und wird nicht still ausgelassen.
+    @Test func copyingOutFailsOnUnreadableUserContent() throws {
+        try withSandbox { sandbox in
+            let volume = try sandbox.makeFolder("volume")
+            let secret = volume.appendingPathComponent("leer.txt")
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: secret.path)
+            let copy = sandbox.url("copy")
+            try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: false)
+            #expect(throws: (any Error).self) { try sandbox.engine().copyVolumeContents(of: volume, to: copy) }
+            #expect(throws: (any Error).self) {
+                try sandbox.engine().copyVolumeContents(of: sandbox.url("missing"), to: copy)
+            }
+        }
+    }
+
+    /// Ein gewöhnlicher Ordner mit unlesbarem `.fseventsd`: gemeldet wird der reservierte Name,
+    /// nicht ein Lesefehler, und nichts ist verändert.
+    @Test func lockNamesTheReservedFolderEvenWhenItIsUnreadable() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            try UnreadableSystemItems.plant(in: folder)
+            let vault = try TestVault.shared.get()
+            #expect(throws: VaultError.reservedName(".Spotlight-V100")) {
+                try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            }
+            #expect(try visibleNames(in: sandbox.root) == ["Tax 2026"])
+        }
+    }
+
+    /// Abbruch mitten im Vorgang, mit unlesbaren Systemordnern im Image: zurückgerollt wird trotzdem.
+    @Test func interruptedOperationsAreRolledBack() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+            let lockMount = sandbox.url(".Tax 2026.latchfold-locking/mount")
+
+            // Sperren bricht nach dem Kopieren ab.
+            #expect(throws: Interrupted(step: .contentCopied)) {
+                try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { step in
+                    if step == .imageAttached { try UnreadableSystemItems.plant(in: lockMount) }
+                    if step == .contentCopied { throw Interrupted(step: step) }
+                }
+            }
+            #expect(try visibleNames(in: sandbox.root) == ["Tax 2026", "journal"])
+            #expect(try TreeManifest.scan(folder, hashing: true) == original)
+            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+
+            // Entschützen bricht nach dem Kopieren ab, und der Prozess stirbt dabei.
+            let (package, _) = try lockPlantingSystemItems(sandbox, engine: engine, folder: folder)
+            let entry = try engine.prepareRemoval(of: package)
+            #expect(throws: Interrupted(step: .contentCopied)) {
+                try engine.runRemoval(
+                    entry, folderKey: vault.folderKey, progress: StepRecorder(failingAt: .contentCopied).handle
+                )
+            }
+            let journalFile = VaultJournal(directory: sandbox.journalDirectory).file(for: entry)
+            #expect(try sandbox.engine().recoverPendingOperations() == [RecoveryReport(journal: journalFile, outcome: .rolledBack)])
+            #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
+            #expect(try visibleNames(in: package.url) == ["data.sparsebundle", "header.json"])
+
+            try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            #expect(try TreeManifest.scan(folder, hashing: true) == original)
+        }
+    }
+
+    /// Vorsorge: im frisch angelegten Volume ist das Protokoll von fseventsd abgeschaltet.
+    @Test func lockDisablesTheEventLogOfTheVolume() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
+            let folder = try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(exists(folder.appendingPathComponent(".fseventsd/no_log")))
+            try engine.relock(package: package)
         }
     }
 }

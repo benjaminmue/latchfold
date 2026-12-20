@@ -55,7 +55,7 @@ extension VaultEngine {
             SpaceRequirement.forCopy(ofBytes: content.totalBytes), on: space.space(at: package.url)
         )
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
-        try copyContents(of: mountpoint, to: staging)
+        try copyVolumeContents(of: mountpoint, to: staging)
         try progress(.contentCopied)
 
         try verify(copy: staging, against: mountpoint)

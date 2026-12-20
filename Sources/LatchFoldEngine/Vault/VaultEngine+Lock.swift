@@ -44,10 +44,11 @@ extension VaultEngine {
             throw VaultError.destinationExists(occupied)
         }
 
-        let content = try TreeManifest.scan(package.folder, hashing: false)
-        if let reserved = VolumeRoot.systemNames.sorted().first(where: { content.entries[$0] != nil }) {
+        // Zuerst die Namen, dann der Inhalt: ein reservierter Eintrag wird so nie geöffnet.
+        if let reserved = try VolumeRoot.firstSystemName(in: package.folder) {
             throw VaultError.reservedName(reserved)
         }
+        let content = try TreeManifest.scan(package.folder, hashing: false)
         let volume = try space.space(at: package.folder)
         try SpaceRequirement.require(SpaceRequirement.forImage(holdingBytes: content.totalBytes), on: volume)
 
@@ -75,6 +76,7 @@ extension VaultEngine {
         try progress(.imageCreated)
 
         try images.attach(image: staged.image, mountpoint: mountpoint, passphrase: passphrase)
+        VolumeRoot.disableEventLog(at: mountpoint)
         try progress(.imageAttached)
 
         try copyContents(of: entry.sourceURL, to: mountpoint)

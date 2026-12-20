@@ -94,7 +94,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 hook() { "$BINARY" --e2e "$@"; }
 # Hidden entries at the top level belong to the volume (.fseventsd, the volume icon), not to
 # the content, and are left out.
-checksums() { (cd "$1" && find . -type f ! -path './.*' -exec shasum -a 256 {} + | sort -k 2); }
+checksums() { (cd "$1" && find . -path './.*' -prune -o -type f -exec shasum -a 256 {} + | sort -k 2); }
 
 # Waits up to 20 seconds until the given command succeeds.
 wait_for() {

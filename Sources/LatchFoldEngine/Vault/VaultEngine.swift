@@ -162,6 +162,26 @@ public struct VaultEngine: Sendable {
         )
     }
 
+    /// Kopiert den Inhalt eines eingehängten Volumes nach `destination`, Eintrag für Eintrag.
+    ///
+    /// Was nur zum Volume gehört, wird weder gelesen noch kopiert: `.fseventsd`,
+    /// `.Spotlight-V100` und `.Trashes` gehören root und lassen sich vom Benutzer nicht öffnen.
+    /// Ein Lauf von `ditto` über die ganze Wurzel liest sie mit und kann daran scheitern. Ordner kopiert
+    /// `ditto`, alles andere `FileManager`, weil `ditto` einem Link an oberster Stelle folgt.
+    func copyVolumeContents(of mountpoint: URL, to destination: URL) throws {
+        let files = FileManager.default
+        for name in try files.contentsOfDirectory(atPath: mountpoint.path).sorted()
+        where !VolumeRoot.systemNames.contains(name) {
+            let source = mountpoint.appendingPathComponent(name)
+            let target = destination.appendingPathComponent(name)
+            if try files.attributesOfItem(atPath: source.path)[.type] as? FileAttributeType == .typeDirectory {
+                try copyContents(of: source, to: target)
+            } else {
+                try files.copyItem(at: source, to: target)
+            }
+        }
+    }
+
     /// Vergleicht Dateizahl, Grössen und SHA-256 jeder Datei. Was nur zum Volume gehört,
     /// zählt nicht mit.
     func verify(copy: URL, against original: URL) throws {

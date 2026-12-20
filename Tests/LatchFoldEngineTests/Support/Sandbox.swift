@@ -65,7 +65,27 @@ struct Sandbox {
             let mountpoint = String(line[line.index(start.lowerBound, offsetBy: 4) ..< end.lowerBound])
             _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", mountpoint, "-force"]))
         }
+        // Tests legen unlesbare Ordner an. Ohne Rechte liessen sie sich nicht löschen.
+        _ = try? runner.run(Command(executable: "/bin/chmod", arguments: ["-R", "u+rwX", root.path]))
         try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// Systemordner, wie ein eingehängtes Volume sie dem Benutzer zeigt: vorhanden, mit Inhalt,
+/// aber nicht lesbar. Auf einem echten Volume gehören sie root, hier genügt `chmod 000`.
+enum UnreadableSystemItems {
+    static let names = [".fseventsd", ".Spotlight-V100"]
+
+    static func plant(in root: URL) throws {
+        let files = FileManager.default
+        for name in names {
+            let directory = root.appendingPathComponent(name, isDirectory: true)
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("system".utf8).write(to: directory.appendingPathComponent("0000000000000001"))
+            try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+            // Die Voraussetzung der Tests: der Ordner lässt sich wirklich nicht auflisten.
+            #expect(throws: (any Error).self) { try files.contentsOfDirectory(atPath: directory.path) }
+        }
     }
 }
 
