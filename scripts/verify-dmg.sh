@@ -61,6 +61,9 @@ done
 codesign --verify --deep --strict "$MOUNT/LatchFold.app" || fail "the code signature of the app is broken"
 signature="$(codesign -d --verbose=2 "$MOUNT/LatchFold.app" 2>&1)"
 grep -q "flags=.*runtime" <<< "$signature" || fail "the app is not signed with the hardened runtime"
+scripts/library-search-paths.sh --check "$MOUNT/LatchFold.app/Contents/MacOS/LatchFold" \
+    "$MOUNT/LatchFold.app/Contents/PlugIns/LatchFoldFinder.appex/Contents/MacOS/LatchFoldFinder" \
+    || fail "a program in the image searches for libraries outside the system and the bundle"
 [[ "$(plist CFBundleIdentifier)" == ch.bebamu.latchfold ]] || fail "unexpected bundle identifier"
 [[ "$(plist SUPublicEDKey)" == "$KEY" ]] || fail "the app does not carry the public update key of the repository"
 [[ "$(plist SUFeedURL)" == https://* ]] || fail "the update feed is not an https address"

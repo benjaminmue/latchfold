@@ -120,6 +120,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
 cp "$BIN/LatchFold" "$APP/Contents/MacOS/LatchFold"
 cp "$BIN/LatchFoldFinder" "$APPEX/Contents/MacOS/LatchFoldFinder"
 
+# The linker also writes search paths that mean nothing on another Mac: the folder of the
+# program itself and the Swift folder of the Xcode it was built with, under /Applications.
+# The app loads Sparkle by search path and, being ad-hoc signed, without library validation.
+# A Sparkle.framework planted in one of those places would be loaded in its stead. Only the
+# system's Swift folder and the bundle's own Frameworks folder stay.
+scripts/library-search-paths.sh --prune "$APP/Contents/MacOS/LatchFold" "$APPEX/Contents/MacOS/LatchFoldFinder"
+
 # Info.plists with the build number filled in.
 sed "s/BUILD_NUMBER/$BUILD_NUMBER/" Resources/Info.plist > "$APP/Contents/Info.plist"
 sed "s/BUILD_NUMBER/$BUILD_NUMBER/" Resources/Extension/Info.plist > "$APPEX/Contents/Info.plist"
