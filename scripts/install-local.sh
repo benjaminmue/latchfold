@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs dist/LatchFold.app for the current user, without administrator rights.
+# Installs dist/release.noindex/LatchFold.app for the current user, without administrator rights.
 #
 #   - copies the app to ~/Applications/LatchFold.app (not /Applications),
 #   - registers it with Launch Services, so that .latchfold packages and latchfold:// links
@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-readonly SOURCE="dist/LatchFold.app"
+readonly SOURCE="dist/release.noindex/LatchFold.app"
 readonly TARGET="$HOME/Applications/LatchFold.app"
 readonly APPEX="$TARGET/Contents/PlugIns/LatchFoldFinder.appex"
 readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -36,7 +36,7 @@ rm -rf "$TARGET"
 cp -R "$SOURCE" "$TARGET"
 
 # Only the installed copy handles latchfold:// links and .latchfold packages, not the builds.
-for build in "$PWD/dist/LatchFold.app" "$PWD/dist/debug/LatchFold.app"; do
+for build in "$PWD/dist/release.noindex/LatchFold.app" "$PWD/dist/debug.noindex/LatchFoldDebug.app"; do
     "$LSREGISTER" -u "$build" > /dev/null 2>&1 || true
     pluginkit -r "$build/Contents/PlugIns/LatchFoldFinder.appex" > /dev/null 2>&1 || true
 done

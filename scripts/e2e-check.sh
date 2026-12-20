@@ -1,9 +1,14 @@
 #!/bin/bash
 # End-to-end check of the built app, without touching anything of the user.
 #
-# It builds the debug bundle (dist/debug/LatchFold.app), which contains a test hook that the
-# release build does not have, and drives the real service through it: real Argon2id, real
-# Secure Enclave key for the configuration, real encrypted disk images.
+# It builds the debug bundle (dist/debug.noindex/LatchFoldDebug.app), which contains a test
+# hook that the release build does not have, and drives the real service through it: real
+# Argon2id, real Secure Enclave key for the configuration, real encrypted disk images.
+#
+# The debug bundle is a different app for macOS (see scripts/build-app.sh): own bundle ids, no
+# URL scheme, no document type, own notification names. An installed LatchFold and its Finder
+# extension are not involved and not changed: the script compares the state of the installed
+# extension before and after, and ends with scripts/check-registrations.sh.
 #
 #   1. lock a test folder, check that only the encrypted package is left,
 #   2. wrong password is counted, right password unlocks, the files are back and identical,
@@ -19,7 +24,7 @@
 #
 # With --with-extension the Finder extension of the debug bundle is additionally registered
 # and enabled for a moment, to see that Finder loads it. It is disabled and unregistered
-# again before the script ends.
+# again before the script ends. It shows no menu, so nothing appears twice in Finder.
 #
 # With --snapshots every window is additionally drawn into PNG files under dist/snapshots/,
 # in English and German, without showing anything on screen. For a visual review of the UI.
@@ -47,10 +52,11 @@ for argument in "$@"; do
     esac
 done
 
-readonly APP="$PWD/dist/debug/LatchFold.app"
+readonly APP="$PWD/dist/debug.noindex/LatchFoldDebug.app"
 readonly BINARY="$APP/Contents/MacOS/LatchFold"
 readonly APPEX="$APP/Contents/PlugIns/LatchFoldFinder.appex"
-readonly EXTENSION_ID="ch.bebamu.latchfold.finder"
+readonly EXTENSION_ID="ch.bebamu.latchfold.debug.finder"
+readonly INSTALLED_EXTENSION_ID="ch.bebamu.latchfold.finder"
 readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 scripts/build-app.sh --debug --no-gate > /dev/null
@@ -68,6 +74,10 @@ export LATCHFOLD_E2E_PASSWORD="e2e correct horse battery"
 agent_pid=""
 extension_registered=0
 
+# Whether the user has the installed extension switched on (+), off (-) or not at all.
+installed_extension() { pluginkit -m -v -i "$INSTALLED_EXTENSION_ID" 2> /dev/null || true; }
+readonly INSTALLED_EXTENSION_BEFORE="$(installed_extension)"
+
 cleanup() {
     local status=$?
     if [[ -n $agent_pid ]] && kill -0 "$agent_pid" 2> /dev/null; then
@@ -81,14 +91,23 @@ cleanup() {
     if [[ -d $FOLDER ]] && mount | grep -qF "$WORK_NAME"; then
         hdiutil detach "$FOLDER" > /dev/null 2>&1 || true
     fi
+    # Starting the app made macOS register it. Nothing of this repository stays registered.
     "$LSREGISTER" -u "$APP" > /dev/null 2>&1 || true
     pluginkit -r "$APPEX" > /dev/null 2>&1 || true
     [[ $WORK == */latchfold-e2e.* ]] && rm -rf "$WORK"
+    scripts/check-registrations.sh || status=1
+    if [[ "$(installed_extension)" != "$INSTALLED_EXTENSION_BEFORE" ]]; then
+        echo "FAIL: the installed Finder extension changed during the run:" >&2
+        echo "  before: $INSTALLED_EXTENSION_BEFORE" >&2
+        echo "  after:  $(installed_extension)" >&2
+        status=1
+    fi
     if [[ $status == 0 ]]; then
         echo "E2E OK"
     else
         echo "E2E FAILED" >&2
     fi
+    exit "$status"
 }
 trap cleanup EXIT
 
@@ -139,6 +158,8 @@ send() { open -g -a "$APP" "$1"; }
 encoded() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"; }
 expect_logged() { wait_for grep -qF "$1" "$LOG" || { cat "$LOG"; fail "expected in the log: $1"; }; }
 
+# The debug app declares no URL scheme, so every URL is handed to it by name ("open -a").
+# It arrives the same way as a link opened anywhere else: as a URL event.
 # The first URL launches the app, the way a click in the Finder menu does when LatchFold is not
 # running. Started by a URL it must stay in the background and open no window.
 [[ -z "$(pgrep -f "$BINARY" || true)" ]] || fail "a debug LatchFold is already running"

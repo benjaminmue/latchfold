@@ -64,9 +64,33 @@ import Testing
         #expect(FinderMessage(encoded: text) == nil)
     }
 
-    @Test func notificationNamesDiffer() {
-        #expect(FinderMessage.notificationName == "ch.bebamu.latchfold.finder")
-        #expect(FolderStateBroadcast.notificationName == "ch.bebamu.latchfold.state")
+}
+
+@Suite struct BridgeChannelTests {
+    @Test func releaseAppAndExtensionShareTheKnownNames() {
+        for identifier in ["ch.bebamu.latchfold", "ch.bebamu.latchfold.finder"] {
+            let channel = BridgeChannel(bundleIdentifier: identifier)
+            #expect(channel.appIdentifier == "ch.bebamu.latchfold")
+            #expect(channel.finderMessageName.rawValue == "ch.bebamu.latchfold.finder")
+            #expect(channel.folderStateName.rawValue == "ch.bebamu.latchfold.state")
+        }
+    }
+
+    @Test func debugBuildNeverSharesANameWithTheRelease() {
+        let release = BridgeChannel(bundleIdentifier: "ch.bebamu.latchfold")
+        let releaseNames = [release.finderMessageName, release.folderStateName]
+        for identifier in ["ch.bebamu.latchfold.debug", "ch.bebamu.latchfold.debug.finder", nil] {
+            let channel = BridgeChannel(bundleIdentifier: identifier)
+            #expect(channel != release)
+            #expect(!releaseNames.contains(channel.finderMessageName))
+            #expect(!releaseNames.contains(channel.folderStateName))
+        }
+        #expect(BridgeChannel(bundleIdentifier: "ch.bebamu.latchfold.debug.finder")
+            == BridgeChannel(bundleIdentifier: "ch.bebamu.latchfold.debug"))
+    }
+
+    @Test func currentChannelFollowsTheMainBundle() {
+        #expect(BridgeChannel.current == BridgeChannel(bundleIdentifier: Bundle.main.bundleIdentifier))
     }
 }
 

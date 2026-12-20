@@ -51,10 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func storage() -> StorageLocations {
         #if DEBUG
-            if let isolated = EndToEndHook.isolatedStorage { return isolated }
+            // Der Prüf-Build arbeitet nie mit der echten Konfiguration, auch nicht aus Versehen.
+            guard let isolated = EndToEndHook.isolatedStorage else {
+                EndToEndHook.refuseWithoutStorage()
+            }
+            return isolated
+        #else
+            let fallback = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/LatchFold", isDirectory: true)
+            return (try? StorageLocations.standard()) ?? StorageLocations(directory: fallback)
         #endif
-        let fallback = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/LatchFold", isDirectory: true)
-        return (try? StorageLocations.standard()) ?? StorageLocations(directory: fallback)
     }
 }

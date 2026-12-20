@@ -81,7 +81,7 @@ The project is a Swift package (Swift 6, macOS 14+, no Xcode project). Xcode mus
 swift build                     # build everything
 swift test                      # run the tests
 scripts/check-coverage.sh       # tests plus coverage gate
-scripts/build-app.sh            # gate, release build, dist/LatchFold.app
+scripts/build-app.sh            # gate, release build, dist/release.noindex/LatchFold.app
 scripts/e2e-check.sh            # drive the built debug app end to end in a temporary folder
 scripts/install-local.sh        # copy the app to ~/Applications and register it
 scripts/uninstall-local.sh      # remove it again
@@ -97,11 +97,13 @@ The engine tests create small encrypted disk images in the system's temporary di
 
 ### The app bundle
 
-`scripts/build-app.sh` runs the gate first and stops if it fails. Then it builds in release configuration and assembles `dist/LatchFold.app` with `Contents/PlugIns/LatchFoldFinder.appex` inside: Info.plists, English and German texts, and the icons rendered from the SVG files in `Resources/`. Both bundles are ad-hoc signed with the hardened runtime, the extension first and with the App Sandbox entitlement that macOS requires for it.
+`scripts/build-app.sh` runs the gate first and stops if it fails. Then it builds in release configuration and assembles `dist/release.noindex/LatchFold.app` with `Contents/PlugIns/LatchFoldFinder.appex` inside: Info.plists, English and German texts, and the icons rendered from the SVG files in `Resources/`. Both bundles are ad-hoc signed with the hardened runtime, the extension first and with the App Sandbox entitlement that macOS requires for it.
 
-`scripts/build-app.sh --debug` writes `dist/debug/LatchFold.app` instead. Only this debug build contains a test hook (`LatchFold --e2e ...`), which `scripts/e2e-check.sh` uses to lock, unlock, relock and unprotect a test folder with the real service. The hook refuses to run without its own storage folder and is compiled out of release builds; the build script checks the release binary for it.
+`scripts/build-app.sh --debug` writes `dist/debug.noindex/LatchFoldDebug.app` instead. Only this debug build contains a test hook (`LatchFold --e2e ...`), which `scripts/e2e-check.sh` uses to lock, unlock, relock and unprotect a test folder with the real service. The hook refuses to run without its own storage folder and is compiled out of release builds; the build script checks the release binary for it.
 
-`scripts/e2e-check.sh` also starts the debug app through a `latchfold://` link, sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens locked when started like a user; the test hook then unlocks it and checks the layout of all five sections in the real window, pictures in `dist/snapshots/window/`), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
+Builds never stand in for the installed app. The folders in `dist/` end in `.noindex`, so Spotlight skips them and Launch Services does not register the bundles on its own. The debug bundle is a different app for macOS: its own bundle ids (`ch.bebamu.latchfold.debug`, `ch.bebamu.latchfold.debug.finder`), no `latchfold://` URL scheme, no `.latchfold` document type, its own notification names, a Finder extension without a menu, and no start without `LATCHFOLD_E2E_STORAGE`. `scripts/check-registrations.sh` fails if macOS has any app or extension of the repository registered; the build and the end-to-end check both end with it.
+
+`scripts/e2e-check.sh` also starts the debug app with a `latchfold://` link handed to it by name (`open -a`), sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens locked when started like a user; the test hook then unlocks it and checks the layout of all five sections in the real window, pictures in `dist/snapshots/window/`), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
 
 ### Install locally
 

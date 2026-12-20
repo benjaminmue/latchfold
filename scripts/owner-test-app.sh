@@ -31,7 +31,7 @@ step() {
     read -r -p "    Press Return when done (Ctrl-C to stop) "
 }
 
-[[ -d dist/LatchFold.app ]] || { echo "error: run scripts/build-app.sh first" >&2; exit 1; }
+[[ -d dist/release.noindex/LatchFold.app ]] || { echo "error: run scripts/build-app.sh first" >&2; exit 1; }
 scripts/install-local.sh
 
 # Den Testordner nur anlegen, wenn es weder ihn noch sein gesperrtes Paket gibt.

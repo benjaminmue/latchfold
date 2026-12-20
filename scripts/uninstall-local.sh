@@ -45,7 +45,7 @@ else
 fi
 
 # Builds in dist/ that macOS registered on its own.
-for build in "$PWD/dist/LatchFold.app" "$PWD/dist/debug/LatchFold.app"; do
+for build in "$PWD/dist/release.noindex/LatchFold.app" "$PWD/dist/debug.noindex/LatchFoldDebug.app"; do
     "$LSREGISTER" -u "$build" > /dev/null 2>&1 || true
     pluginkit -r "$build/Contents/PlugIns/LatchFoldFinder.appex" > /dev/null 2>&1 || true
 done

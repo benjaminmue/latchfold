@@ -23,7 +23,7 @@ final class FinderSync: FIFinderSync {
         controller.directoryURLs = Self.directories(of: state)
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(stateChanged(_:)),
-            name: Notification.Name(FolderStateBroadcast.notificationName), object: nil
+            name: BridgeChannel.current.folderStateName, object: nil
         )
         post(.hello)
     }
@@ -78,6 +78,16 @@ final class FinderSync: FIFinderSync {
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
+        #if DEBUG
+            // Die Erweiterung des Prüf-Builds beweist nur, dass Finder sie lädt. Ihr Menü stünde
+            // neben dem der installierten App, und ihre URLs kämen bei dieser an.
+            return nil
+        #else
+            return releaseMenu(for: menuKind)
+        #endif
+    }
+
+    private func releaseMenu(for menuKind: FIMenuKind) -> NSMenu? {
         guard menuKind == .contextualMenuForItems || menuKind == .contextualMenuForContainer,
               let target = Self.target(for: menuKind)
         else { return nil }
@@ -114,7 +124,7 @@ final class FinderSync: FIFinderSync {
 
     private func post(_ message: FinderMessage) {
         DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name(FinderMessage.notificationName), object: message.encoded, userInfo: nil,
+            BridgeChannel.current.finderMessageName, object: message.encoded, userInfo: nil,
             deliverImmediately: true
         )
     }

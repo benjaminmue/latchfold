@@ -52,7 +52,7 @@ final class SystemObservers {
     /// Die Erweiterung läuft in der Sandbox und kann nur einen Text mitschicken.
     private func observeFinder(_ center: DistributedNotificationCenter) {
         let service = service
-        let name = Notification.Name(FinderMessage.notificationName)
+        let name = BridgeChannel.current.finderMessageName
         let token = center.addObserver(forName: name, object: nil, queue: .main) { notification in
             guard let text = notification.object as? String, let message = FinderMessage(encoded: text)
             else { return }
@@ -66,7 +66,7 @@ extension FolderStateBroadcast {
     /// Schickt die Liste der entsperrten Ordner an die Finder-Erweiterung.
     func post() {
         DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name(Self.notificationName), object: nil, userInfo: userInfo, deliverImmediately: true
+            BridgeChannel.current.folderStateName, object: nil, userInfo: userInfo, deliverImmediately: true
         )
     }
 }

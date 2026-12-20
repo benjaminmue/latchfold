@@ -1,6 +1,7 @@
 import Foundation
 
-/// Meldung der Finder-Erweiterung an die App über eine Distributed Notification.
+/// Meldung der Finder-Erweiterung an die App über eine Distributed Notification mit dem Namen
+/// `BridgeChannel.finderMessageName`.
 ///
 /// Die Sandbox der Erweiterung lässt kein `userInfo` zu. Der Inhalt reist deshalb als Text im
 /// Feld `object`. Jeder Prozess des Benutzers kann solche Meldungen senden: sie dürfen nur
@@ -10,8 +11,6 @@ public enum FinderMessage: Equatable, Sendable {
     case hello
     /// Finder zeigt das Verzeichnis jetzt in einem Fenster, oder in keinem mehr.
     case visibility(path: String, isVisible: Bool)
-
-    public static let notificationName = "ch.bebamu.latchfold.finder"
 
     private static let helloText = "hello"
     private static let beginPrefix = "begin:"
@@ -47,10 +46,10 @@ public enum FinderMessage: Equatable, Sendable {
 
 /// Meldung der App an die Erweiterung: welche Ordner gerade entsperrt sind.
 ///
-/// Geht bei jeder Änderung und als Antwort auf `FinderMessage.hello` hinaus. Die Liste ist
+/// Geht bei jeder Änderung und als Antwort auf `FinderMessage.hello` hinaus, unter dem Namen
+/// `BridgeChannel.folderStateName`. Die Liste ist
 /// nicht geheim, `mount` zeigt dasselbe. Schlüsselmaterial gehört nie in diese Meldung.
 public struct FolderStateBroadcast: Equatable, Sendable {
-    public static let notificationName = "ch.bebamu.latchfold.state"
     private static let unlockedKey = "unlocked"
 
     public let unlockedPaths: [String]

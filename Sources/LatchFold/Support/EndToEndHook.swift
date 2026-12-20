@@ -36,7 +36,7 @@
             let arguments = CommandLine.arguments
             guard let flag = arguments.firstIndex(of: "--e2e"), arguments.count > flag + 1 else { return false }
             guard let storage = isolatedStorage else {
-                finish("LATCHFOLD_E2E_STORAGE is not set", code: 2)
+                refuseWithoutStorage()
             }
             let command = arguments[flag + 1]
             let path = arguments.count > flag + 2 ? arguments[flag + 2] : ""
@@ -53,6 +53,11 @@
                 }
             }
             return true
+        }
+
+        /// Ohne eigene Ablage läuft der Prüf-Build nicht, weder als Befehl noch als App.
+        static func refuseWithoutStorage() -> Never {
+            finish("LATCHFOLD_E2E_STORAGE is not set: the debug build never uses the real settings", code: 2)
         }
 
         private static func finish(_ line: String, code: Int32) -> Never {
