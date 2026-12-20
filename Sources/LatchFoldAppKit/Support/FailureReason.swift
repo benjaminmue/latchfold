@@ -11,6 +11,8 @@ public enum FailureReason: Equatable, Sendable {
     case destinationExists
     /// Im Ordner liegt ein Eintrag mit einem Namen, den macOS auf jedem Volume selbst verwendet.
     case reservedName(String)
+    /// Im Ordner liegt eine FIFO, ein Socket oder eine Gerätedatei.
+    case specialFile(relativePath: String)
     case verificationFailed
     case notAFolder
     case passwordTooShort(minimum: Int)
@@ -29,6 +31,8 @@ public enum FailureReason: Equatable, Sendable {
             self = .destinationExists
         case VaultError.reservedName(let name):
             self = .reservedName(name)
+        case VaultError.specialFile(let relativePath):
+            self = .specialFile(relativePath: relativePath)
         case VaultError.verificationFailed:
             self = .verificationFailed
         case VaultError.notAFolder:

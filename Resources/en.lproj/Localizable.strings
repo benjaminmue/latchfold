@@ -115,6 +115,7 @@
 "failure.insufficientSpace" = "Not enough free space. Needed: %1$@, available: %2$@.";
 "failure.destinationExists" = "Something with the same name is already in the way at this location.";
 "failure.reservedName" = "The folder contains “%@” at the top level. macOS reserves this name on volumes. Rename or remove it first.";
+"failure.specialFile" = "The folder contains “%@”, which is a pipe, a socket or a device file. Such entries cannot be locked. Remove it first.";
 "failure.verificationFailed" = "The copy did not match the original. Nothing was deleted.";
 "failure.notAFolder" = "This is not an ordinary folder.";
 "failure.offline" = "The folder cannot be reached. Is its drive connected?";

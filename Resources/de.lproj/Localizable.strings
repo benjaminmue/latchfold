@@ -115,6 +115,7 @@
 "failure.insufficientSpace" = "Zu wenig freier Speicher. Benötigt: %1$@, verfügbar: %2$@.";
 "failure.destinationExists" = "An diesem Ort ist schon etwas mit demselben Namen im Weg.";
 "failure.reservedName" = "Der Ordner enthält auf der obersten Ebene «%@». macOS reserviert diesen Namen auf Volumes. Benenne den Eintrag zuerst um oder entferne ihn.";
+"failure.specialFile" = "Der Ordner enthält «%@». Das ist eine Pipe, ein Socket oder eine Gerätedatei. Solche Einträge lassen sich nicht sperren. Entferne den Eintrag zuerst.";
 "failure.verificationFailed" = "Die Kopie stimmte nicht mit dem Original überein. Es wurde nichts gelöscht.";
 "failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
 "failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";

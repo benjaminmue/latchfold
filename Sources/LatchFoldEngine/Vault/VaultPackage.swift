@@ -15,6 +15,9 @@ public enum VaultError: Error, Equatable, Sendable {
     /// Direkt im Ordner liegt ein Eintrag mit einem Namen, den macOS auf jedem Volume selbst
     /// verwendet, zum Beispiel `.Trashes`. Im Image wäre er vom System nicht zu unterscheiden.
     case reservedName(String)
+    /// Im Ordner liegt etwas, das sich nicht kopieren lässt: eine FIFO, ein Socket oder eine
+    /// Gerätedatei. Genannt wird der erste solche Eintrag, relativ zum Ordner.
+    case specialFile(relativePath: String)
     /// Am Ort des Ordners liegt etwas, das nicht LatchFold gehört.
     case mountpointOccupied(String)
     /// Ein Journal verweist auf Pfade, die nicht zu einem Vorgang von LatchFold passen.

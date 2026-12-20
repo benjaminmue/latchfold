@@ -16,6 +16,8 @@ extension FailureReason {
             loc("failure.destinationExists")
         case .reservedName(let name):
             loc("failure.reservedName", name)
+        case .specialFile(let relativePath):
+            loc("failure.specialFile", relativePath)
         case .verificationFailed:
             loc("failure.verificationFailed")
         case .notAFolder:

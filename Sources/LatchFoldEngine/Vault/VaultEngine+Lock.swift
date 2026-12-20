@@ -49,6 +49,10 @@ extension VaultEngine {
             throw VaultError.reservedName(reserved)
         }
         let content = try TreeManifest.scan(package.folder, hashing: false)
+        // Vor dem Kopieren: `ditto` bliebe an einer FIFO hängen, bis jemand hineinschreibt.
+        if let special = content.firstSpecialFile {
+            throw VaultError.specialFile(relativePath: special)
+        }
         let volume = try space.space(at: package.folder)
         try SpaceRequirement.require(SpaceRequirement.forImage(holdingBytes: content.totalBytes), on: volume)
 

@@ -336,6 +336,26 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
+    /// `ditto` bliebe an einer FIFO hängen. Verweigert wird vor dem Kopieren, genannt wird der
+    /// erste Eintrag in fester Reihenfolge.
+    @Test func refusesPipesAndSocketsAndNamesTheFirst() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            #expect(original.firstSpecialFile == nil)
+            #expect(mkfifo(folder.appendingPathComponent("sub/pipe").path, 0o600) == 0)
+            #expect(mkfifo(folder.appendingPathComponent("sub/deep/later").path, 0o600) == 0)
+            let vault = try TestVault.shared.get()
+            for path in ["sub/deep/later", "sub/pipe"] {
+                #expect(throws: VaultError.specialFile(relativePath: path)) {
+                    try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+                }
+                try FileManager.default.removeItem(at: folder.appendingPathComponent(path))
+            }
+            try expectUntouched(sandbox, folder: folder, original: original)
+        }
+    }
+
     /// Weiter unten im Baum sind dieselben Namen gewöhnlicher Inhalt.
     @Test func acceptsReservedNamesBelowTheTopLevel() throws {
         try withSandbox { sandbox in

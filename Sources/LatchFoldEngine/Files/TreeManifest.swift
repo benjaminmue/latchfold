@@ -30,6 +30,11 @@ struct TreeManifest: Equatable, Sendable {
         }
     }
 
+    /// Erster Eintrag in fester Reihenfolge, der weder Datei noch Ordner noch Link ist.
+    var firstSpecialFile: String? {
+        entries.filter { $0.value == .other }.keys.sorted().first
+    }
+
     /// Liest den Baum unter `root`. Symbolischen Links wird nicht gefolgt.
     ///
     /// Ausgelassene Namen werden gar nicht erst geöffnet: auf einem eingehängten Volume gehören
