@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to LatchFold are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0
+
+First release.
+
+### Added
+
+- Lock a folder from Finder: right-click, "Lock with LatchFold...", set a password. The folder becomes one encrypted item and opens again in place, with the same name and path.
+- Unlock with the password, with Touch ID (optional per folder, backed by the Secure Enclave) or with one of 8 one-time recovery codes.
+- Lock now, Change password, New recovery codes and Remove protection in the Finder right-click menu.
+- Wrong-password policy: Standard, Escalating or your own stages, with an optional "destroy after N failures" that is off by default.
+- Auto-lock on sleep, screen lock, restart and logout, and after a configurable time without use.
+- Settings window behind the app password or Touch ID: folder list, wrong-password policy, auto-lock, security and updates.
+- Updates through Sparkle from GitHub Releases: a weekly check that can be switched off, "Check now", and the date of the last check. The feed and every update are verified with an EdDSA signature. No system profile is sent.
+- English and German.
+
+### Security
+
+- Folder contents are stored in an encrypted disk image created by macOS (AES-256). The folder key is sealed with AES-256-GCM under a key derived from the password with Argon2id (256 MiB, 3 passes).
+- The app's own configuration is encrypted and bound to the Secure Enclave of the Mac.
+- Links of the form `latchfold://` are treated as untrusted input. A link never changes anything without the password or Touch ID.
+- Files that another program could have planted are read as untrusted: the header of a locked folder, the configuration and the journal of an interrupted operation are only read from a regular file, never through a symbolic link, and only up to a size limit. A header with more than 32 recovery slots is refused.
+- A folder that is swapped for a symbolic link while it is being locked is not followed. An interrupted lock only removes the original folder if a complete encrypted copy with a valid header is in place.
+- The system log names what happened. Details that can contain the path of a protected folder are marked private.
+
+### Known limits
+
+- The build is ad-hoc signed and not notarized. macOS asks for confirmation on the first launch, see the README.
+- The published build runs on Apple silicon.
+- See "Limits" in the README for what LatchFold cannot protect against.
