@@ -35,10 +35,12 @@ struct WrongPasswordSection: View {
     @ViewBuilder private var stages: some View {
         ForEach(Array(model.stages.enumerated()), id: \.offset) { index, stage in
             HStack {
-                Text(loc(index == 0 ? "settings.lockout.stage.first" : "settings.lockout.stage.next"))
+                // Die Texte einer Stufe brechen nie um: eine Stufe ist eine Zeile. Was nicht
+                // passt, ragt über den Rand, und das findet die Prüfung des echten Fensters.
+                Text(loc(index == 0 ? "settings.lockout.stage.first" : "settings.lockout.stage.next")).fixedSize()
                 NumberField(label: loc("settings.lockout.stage.attemptsLabel", index + 1), value: stage.attempts,
                             commit: set(index, stage) { $0.attempts = $1 })
-                Text(loc("settings.lockout.stage.middle"))
+                Text(loc("settings.lockout.stage.middle")).fixedSize()
                 NumberField(label: loc("settings.lockout.stage.durationLabel", index + 1), value: stage.amount,
                             commit: set(index, stage) { $0.amount = $1 })
                 Picker(loc("settings.lockout.stage.unitLabel", index + 1), selection: Binding(

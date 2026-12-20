@@ -43,10 +43,13 @@
                 await model.unlock()
                 for section in SettingsModel.Section.allCases where model.gate == .unlocked {
                     model.section = section
+                    // Die eigene Regel hat drei Stufen mit allen Tasten: die breitesten Zeilen.
+                    if section == .wrongPassword { await model.select(.custom) }
                     try? await Task.sleep(for: settleTime)
                     report(section.rawValue, check, expectedRows: expectedRows(in: section, model),
                            folders: section == .folders ? model.folders : nil)
                     try? await Task.sleep(for: holdTime)
+                    if section == .wrongPassword { await model.select(.standard) }
                 }
                 await measureWide(model, check)
                 await liftBlock(model, check, password: password)
