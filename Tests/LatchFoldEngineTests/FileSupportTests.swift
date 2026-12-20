@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LatchFoldCore
 import ImageIO
 import Testing
 @testable import LatchFoldEngine
@@ -157,18 +158,6 @@ import Testing
 
         let twoChanges = TreeManifest(entries: ["a": .directory, "b": .other, "c": .other])
         #expect(base.firstDifference(from: twoChanges) == "a")
-    }
-}
-
-@Suite struct CanonicalPathTests {
-    @Test func resolvesSymbolicLinksLikeTheKernel() {
-        #expect(CanonicalPath.of(URL(fileURLWithPath: "/var")) == "/private/var")
-        #expect(CanonicalPath.of(URL(fileURLWithPath: "/tmp/")) == "/private/tmp")
-        #expect(CanonicalPath.of(URL(fileURLWithPath: "/usr/bin/../bin")) == "/usr/bin")
-    }
-
-    @Test func fallsBackToTheCleanedPathWhenNothingIsThere() {
-        #expect(CanonicalPath.of(URL(fileURLWithPath: "/nonexistent/a/../b")) == "/nonexistent/b")
     }
 }
 

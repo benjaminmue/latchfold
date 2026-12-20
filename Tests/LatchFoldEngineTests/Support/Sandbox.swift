@@ -13,12 +13,12 @@ struct Sandbox {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(Self.namePrefix + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        root = directory.standardizedFileURL
+        // In der Schreibweise des Kernels (`/private/var`), in der auch Pakete ihren Pfad führen.
+        root = URL(fileURLWithPath: FolderPath.resolved(directory), isDirectory: true)
     }
 
-    /// In der Schreibweise des Kernels (`/private/var`), wie das Auflisten des Ordners sie liefert.
     var journalDirectory: URL {
-        URL(fileURLWithPath: CanonicalPath.of(root), isDirectory: true).appendingPathComponent("journal", isDirectory: true)
+        root.appendingPathComponent("journal", isDirectory: true)
     }
 
     func url(_ name: String) -> URL { root.appendingPathComponent(name) }
@@ -60,7 +60,7 @@ struct Sandbox {
         let runner = ProcessCommandRunner()
         let mounted = (try? runner.run(Command(executable: "/sbin/mount", arguments: [])))?.output ?? ""
         for line in mounted.split(separator: "\n") {
-            guard let start = line.range(of: " on \(CanonicalPath.of(root))/"), let end = line.range(of: " (", options: .backwards)
+            guard let start = line.range(of: " on \(FolderPath.resolved(root))/"), let end = line.range(of: " (", options: .backwards)
             else { continue }
             let mountpoint = String(line[line.index(start.lowerBound, offsetBy: 4) ..< end.lowerBound])
             _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", mountpoint, "-force"]))

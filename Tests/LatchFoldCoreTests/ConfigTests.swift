@@ -42,7 +42,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         ("/Users/test/Tax 2026", "/Users/test/Tax 2026"),
     ])
     func pathIsStandardized(input: String, expected: String) {
-        #expect(RegisteredFolder.standardized(input) == expected)
+        #expect(FolderPath.canonical(input) == expected)
         #expect(RegisteredFolder(displayName: "x", path: input).path == expected)
     }
 

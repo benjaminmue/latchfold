@@ -181,7 +181,9 @@ final class TestWorld: @unchecked Sendable {
     init() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("latchfold-app-tests-" + UUID().uuidString, isDirectory: true)
-        root = directory.standardizedFileURL
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // In der Schreibweise des Kernels (`/private/var`), in der das Register Pfade führt.
+        root = URL(fileURLWithPath: FolderPath.resolved(directory), isDirectory: true)
         home = root.appendingPathComponent("home", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let home = home

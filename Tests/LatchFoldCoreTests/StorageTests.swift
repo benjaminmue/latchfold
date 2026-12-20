@@ -139,3 +139,47 @@ private func permissions(of url: URL) throws -> Int {
         #expect(locations.directory.path == NSHomeDirectory() + "/Library/Application Support/LatchFold")
     }
 }
+
+@Suite struct FolderPathTests {
+    @Test func resolvesSymbolicLinksLikeTheKernel() {
+        #expect(FolderPath.resolved(URL(fileURLWithPath: "/var")) == "/private/var")
+        #expect(FolderPath.resolved(URL(fileURLWithPath: "/tmp/")) == "/private/tmp")
+        #expect(FolderPath.resolved(URL(fileURLWithPath: "/usr/bin/../bin")) == "/usr/bin")
+    }
+
+    @Test func fallsBackToTheCleanedPathWhenNothingIsThere() {
+        #expect(FolderPath.resolved(URL(fileURLWithPath: "/nonexistent/a/../b")) == "/nonexistent/b")
+    }
+
+    /// Jede Schreibweise desselben Ordners führt auf denselben Pfad, ob es ihn gibt oder nicht.
+    @Test(arguments: [
+        ("/tmp/Tax 2026", "/private/tmp/Tax 2026"),
+        ("/private/tmp/Tax 2026", "/private/tmp/Tax 2026"),
+        ("/tmp/./Other/../Tax 2026/", "/private/tmp/Tax 2026"),
+        ("/var/folders", "/private/var/folders"),
+        ("/tmp", "/tmp"),
+        ("/", "/"),
+        ("/Volumes/Ejected Disk/Tax", "/Volumes/Ejected Disk/Tax"),
+        ("/Volumes//Ejected Disk/x/../Tax", "/Volumes/Ejected Disk/Tax"),
+    ])
+    func canonicalResolvesTheSurroundingFolder(input: String, expected: String) {
+        #expect(FolderPath.canonical(input) == expected)
+        #expect(FolderPath.canonical(URL(fileURLWithPath: input)).path == expected)
+        #expect(FolderPath.canonical(FolderPath.canonical(input)) == expected)
+    }
+
+    /// Ein symbolischer Link im Weg wird aufgelöst, einer an der Stelle des Ordners nicht.
+    @Test func resolvesLinksInTheParentButNotTheFolderItself() throws {
+        let files = FileManager.default
+        let root = URL(fileURLWithPath: FolderPath.resolved(files.temporaryDirectory))
+            .appendingPathComponent("latchfold-path-tests-" + UUID().uuidString, isDirectory: true)
+        defer { try? files.removeItem(at: root) }
+        try files.createDirectory(at: root.appendingPathComponent("real/Tax"), withIntermediateDirectories: true)
+        try files.createSymbolicLink(atPath: root.appendingPathComponent("link").path, withDestinationPath: "real")
+        try files.createSymbolicLink(atPath: root.appendingPathComponent("real/alias").path, withDestinationPath: "Tax")
+
+        #expect(FolderPath.canonical(root.path + "/link/Tax") == root.path + "/real/Tax")
+        #expect(FolderPath.canonical(root.path + "/link/Locked later") == root.path + "/real/Locked later")
+        #expect(FolderPath.canonical(root.path + "/link/alias") == root.path + "/real/alias")
+    }
+}

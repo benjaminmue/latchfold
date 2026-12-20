@@ -13,7 +13,7 @@ public enum FolderState: String, Codable, Sendable, CaseIterable {
 public struct RegisteredFolder: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var displayName: String
-    /// Absoluter Pfad des Ordners in bereinigter Form.
+    /// Absoluter Pfad des Ordners in der Schreibweise von `FolderPath.canonical`.
     public var path: String
     /// Security-Scoped Bookmark. Bleibt leer, bis die App sie erzeugt.
     public var bookmark: Data?
@@ -33,17 +33,11 @@ public struct RegisteredFolder: Codable, Equatable, Identifiable, Sendable {
     ) {
         self.id = id
         self.displayName = displayName
-        self.path = Self.standardized(path)
+        self.path = FolderPath.canonical(path)
         self.bookmark = bookmark
         self.state = state
         self.touchIDEnabled = touchIDEnabled
         self.lockout = lockout
-    }
-
-    /// Entfernt `.`, `..` und doppelte Schrägstriche, damit derselbe Ordner nicht zweimal
-    /// unter verschiedenen Schreibweisen im Register landet.
-    static func standardized(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.path
     }
 }
 
@@ -66,7 +60,7 @@ public struct FolderRegistry: Codable, Equatable, Sendable {
     }
 
     public func folder(atPath path: String) -> RegisteredFolder? {
-        let wanted = RegisteredFolder.standardized(path)
+        let wanted = FolderPath.canonical(path)
         return folders.first { $0.path == wanted }
     }
 
@@ -85,7 +79,7 @@ public struct FolderRegistry: Codable, Equatable, Sendable {
         }
         var changed = folders[index]
         change(&changed)
-        changed.path = RegisteredFolder.standardized(changed.path)
+        changed.path = FolderPath.canonical(changed.path)
         try requireFreePath(changed.path, for: id)
         folders[index] = changed
     }

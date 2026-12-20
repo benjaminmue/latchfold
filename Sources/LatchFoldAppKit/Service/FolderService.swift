@@ -207,8 +207,10 @@ public actor FolderService {
         }
     }
 
-    /// Der Ort des Ordners. Liegt das Paket nicht mehr am gespeicherten Pfad, zeigt die
-    /// Bookmark, wohin es verschoben oder wie es umbenannt wurde.
+    /// Der Ort des Ordners in der Schreibweise von `FolderPath.canonical`. Liegt das Paket
+    /// nicht mehr am gespeicherten Pfad, zeigt die Bookmark, wohin es verschoben oder wie es
+    /// umbenannt wurde. Einträge älterer Versionen, gesperrt über einen symbolischen Link,
+    /// kommen so beim Abgleich auf ihren aufgelösten Pfad.
     private func currentPath(of folder: RegisteredFolder) -> String {
         var isStale = false
         guard !FileManager.default.fileExists(atPath: package(of: folder).url.path),
@@ -219,9 +221,9 @@ public actor FolderService {
               ),
               url.pathExtension == VaultPackage.pathExtension
         else {
-            return folder.path
+            return FolderPath.canonical(folder.path)
         }
-        return url.deletingPathExtension().standardizedFileURL.path
+        return FolderPath.canonical(url.deletingPathExtension().path)
     }
 
     /// Zustand für das Register. Steht dort noch "entsperrt", ohne dass etwas eingehängt ist,

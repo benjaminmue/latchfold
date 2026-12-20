@@ -158,8 +158,17 @@ struct LiveEnvironmentTests {
         }
         let opened = try await service.open(grant)
         #expect(try String(contentsOf: opened.appendingPathComponent("a.txt"), encoding: .utf8) == "inhalt")
-        #expect(broadcasts.value.last?.unlockedPaths == [folder.path])
-        #expect(refreshed.value.contains(folder.path) && refreshed.value.contains(folder.path + ".latchfold"))
+        // Der Test sperrt über `/var/...`, einen Pfad mit symbolischem Link. Geführt und gemeldet
+        // wird der Ordner unter seinem aufgelösten Pfad, gefunden unter beiden.
+        let canonical = FolderPath.canonical(folder.path)
+        #expect(canonical.hasPrefix("/private/var/") && folder.path.hasPrefix("/var/"))
+        #expect(locked.path == canonical && opened.path == canonical)
+        #expect(broadcasts.value.last?.unlockedPaths == [canonical])
+        #expect(refreshed.value.contains(canonical) && refreshed.value.contains(canonical + ".latchfold"))
+        for path in [folder.path, canonical] {
+            let url = try #require(BridgeRequest(action: .lockNow, path: path).url)
+            #expect(await service.route(.url(url)) == .lockNow(folderID: locked.id))
+        }
         #expect(try await service.lockNow(folder: locked.id) == .locked)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
 

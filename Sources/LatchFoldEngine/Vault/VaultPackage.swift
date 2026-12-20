@@ -45,12 +45,13 @@ public struct VaultPackage: Equatable, Sendable {
 
     /// Das Paket, das zu einem Ordner gehört: gleicher Ort, Name plus Endung.
     public init(protecting folder: URL) {
-        self.init(directory: folder.standardizedFileURL.appendingPathExtension(Self.pathExtension))
+        self.init(directory: folder.appendingPathExtension(Self.pathExtension))
     }
 
     /// Für den Ordner, in dem ein Paket erst entsteht. Er trägt die Endung noch nicht.
+    /// Der Pfad steht in der einen Schreibweise, in der auch das Register ihn führt.
     init(directory: URL) {
-        url = URL(fileURLWithPath: directory.standardizedFileURL.path, isDirectory: true)
+        url = FolderPath.canonical(directory)
     }
 
     /// Name des Ordners, wie der Benutzer ihn kennt.

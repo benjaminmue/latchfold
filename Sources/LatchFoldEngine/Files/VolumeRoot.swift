@@ -1,17 +1,6 @@
 import Foundation
+import LatchFoldCore
 import ImageIO
-
-/// Pfad, wie der Kernel ihn führt: ohne symbolische Links, also `/private/var` statt `/var`.
-enum CanonicalPath {
-    /// Fällt auf die bereinigte Schreibweise zurück, wenn es den Pfad nicht gibt.
-    static func of(_ url: URL) -> String {
-        guard let resolved = realpath(url.path, nil) else {
-            return url.standardizedFileURL.path
-        }
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-}
 
 enum MountTable {
     /// Ob an genau diesem Ordner ein Volume eingehängt ist.
@@ -21,7 +10,7 @@ enum MountTable {
         let mountedOn = withUnsafeBytes(of: &info.f_mntonname) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
-        return mountedOn == CanonicalPath.of(url)
+        return mountedOn == FolderPath.resolved(url)
     }
 }
 

@@ -38,7 +38,8 @@ extension FolderService {
 
     public func advice(forLocking folder: URL) -> LockAdvice {
         let needsPrompt = Self.consentFolderNames.contains { name in
-            folder.standardizedFileURL.path.hasPrefix(environment.home.appendingPathComponent(name).path + "/")
+            FolderPath.canonical(folder.path)
+                .hasPrefix(FolderPath.canonical(environment.home.appendingPathComponent(name).path) + "/")
         }
         return LockAdvice(
             syncService: environment.syncDetector.service(for: folder),

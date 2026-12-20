@@ -159,6 +159,87 @@ import Testing
         #expect(await route(try url(.lock, link.path)) == .rejected(.notADirectory))
     }
 
+    /// Ein Ordner, der über einen Pfad mit symbolischem Link gesperrt wurde, steht unter seinem
+    /// aufgelösten Pfad im Register und wird über beide Schreibweisen gefunden.
+    @Test func foldersAreFoundThroughSymbolicLinksAndTheirRealPath() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let route: (IncomingRequest) async -> Presentation = { await world.service.route($0) }
+        let real = try world.makeFolder("Tax 2026", in: world.home.appendingPathComponent("real"))
+        let link = world.home.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real.deletingLastPathComponent())
+        let throughLink = link.appendingPathComponent("Tax 2026", isDirectory: true)
+
+        // Der Assistent bekommt den aufgelösten Ort, über welchen Weg auch immer gefragt wird.
+        #expect(await route(try url(.lock, throughLink.path)) == .lockWizard(folder: real))
+        let vault = try await world.service.makeVault(
+            password: TestWorld.password, confirmation: TestWorld.password, folderName: "Tax 2026", allowTouchID: false
+        )
+        let locked = try await world.service.lock(folder: throughLink, vault: vault)
+        #expect(locked.path == real.path)
+        #expect(await world.service.folders().map(\.path) == [real.path])
+
+        for folder in [real, throughLink] {
+            let package = folder.path + ".latchfold"
+            #expect(await route(.file(URL(fileURLWithPath: package))) == .folderPanel(.open, folder: locked))
+            #expect(await route(try url(.changePassword, package)) == .folderPanel(.changePassword, folder: locked))
+            #expect(await route(try url(.lock, folder.path)) == .rejected(.notADirectory))
+            #expect(await route(try url(.lock, package)) == .rejected(.alreadyProtected))
+        }
+        // Kein zweiter Eintrag für denselben Ordner.
+        #expect(await world.service.folders().count == 1)
+
+        _ = try await world.service.open(world.grant(for: locked.id))
+        try FileManager.default.createDirectory(atPath: real.path + "/sub", withIntermediateDirectories: true)
+        for folder in [real, throughLink] {
+            #expect(await route(try url(.lockNow, folder.path)) == .lockNow(folderID: locked.id))
+            #expect(await route(try url(.lock, folder.path + "/sub")) == .rejected(.insideProtectedFolder))
+        }
+        #expect(world.lastBroadcast == [real.path])
+    }
+
+    /// Verbotene Orte gelten dem Ort, an dem der Ordner wirklich liegt.
+    @Test func aSymbolicLinkDoesNotLeadIntoForbiddenPlaces() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let library = world.home.appendingPathComponent("Library/Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let link = world.home.appendingPathComponent("Shortcut")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: library.deletingLastPathComponent())
+        #expect(await world.service.route(try url(.lock, link.path + "/Caches")) == .rejected(.forbiddenLocation))
+    }
+
+    /// Ein Eintrag einer älteren Version, gesperrt über einen symbolischen Link und so
+    /// gespeichert, kommt beim Start auf seinen aufgelösten Pfad.
+    @Test func entriesStoredWithASymbolicLinkAreMovedToTheRealPath() async throws {
+        let world = try TestWorld()
+        let real = world.home.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: world.home.appendingPathComponent("link"), withDestinationURL: real)
+        try await world.setUp()
+        let vault = try await world.service.makeVault(
+            password: TestWorld.password, confirmation: TestWorld.password, folderName: "Tax 2026", allowTouchID: false
+        )
+        let locked = try await world.service.lock(folder: world.makeFolder("Tax 2026", in: real), vault: vault)
+
+        // Den gespeicherten Pfad auf die Schreibweise mit dem Link zurückdrehen.
+        var stored = try world.store.load()
+        let encoded = try JSONEncoder().encode(stored.registry)
+        let text = try #require(String(data: encoded, encoding: .utf8))
+        let escaped = { (path: String) in path.replacingOccurrences(of: "/", with: "\\/") }
+        let old = world.home.path + "/link/Tax 2026"
+        let rewritten = text.replacingOccurrences(of: escaped(locked.path), with: escaped(old))
+        #expect(rewritten != text)
+        stored.registry = try JSONDecoder().decode(FolderRegistry.self, from: Data(rewritten.utf8))
+        #expect(stored.registry.folders.map(\.path) == [old])
+        try world.store.save(stored)
+
+        let restarted = FolderService(environment: world.service.environment)
+        try await restarted.start()
+        #expect(await restarted.folders().map(\.path) == [locked.path])
+        #expect(try world.store.load().registry.folders.map(\.path) == [locked.path])
+    }
+
     @Test func lockRejectsProtectedAndForbiddenPlaces() async throws {
         let world = try TestWorld()
         try await world.setUp()

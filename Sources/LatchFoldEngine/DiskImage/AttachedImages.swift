@@ -1,4 +1,5 @@
 import Foundation
+import LatchFoldCore
 
 /// Die am System angeschlossenen Disk-Images, gelesen aus `hdiutil info -plist`.
 struct AttachedImages {
@@ -29,16 +30,16 @@ struct AttachedImages {
 
     /// Das Gerät des Images, dessen Volume an diesem Ordner hängt.
     func device(mountedAt mountpoint: URL) -> String? {
-        let wanted = CanonicalPath.of(mountpoint)
+        let wanted = FolderPath.resolved(mountpoint)
         return images.first { image in
-            image.mountpoints.contains { CanonicalPath.of(URL(fileURLWithPath: $0)) == wanted }
+            image.mountpoints.contains { FolderPath.resolved(URL(fileURLWithPath: $0)) == wanted }
         }?.device
     }
 
     /// Das Gerät, an dem dieses Image hängt, auch wenn keines seiner Volumes eingehängt ist.
     func device(ofImage image: URL) -> String? {
-        let wanted = CanonicalPath.of(image)
-        return images.first { CanonicalPath.of(URL(fileURLWithPath: $0.path)) == wanted }?.device
+        let wanted = FolderPath.resolved(image)
+        return images.first { FolderPath.resolved(URL(fileURLWithPath: $0.path)) == wanted }?.device
     }
 }
 

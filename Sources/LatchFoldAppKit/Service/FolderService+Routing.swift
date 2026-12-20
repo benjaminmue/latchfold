@@ -74,7 +74,7 @@ extension FolderService {
             return try route(bridged)
         case .file(let url):
             guard url.isFileURL else { throw .malformedURL }
-            let folder = try knownFolder(atPath: Self.validatedPath(url.path), packagesOnly: true)
+            let folder = try knownFolder(atPath: Self.canonicalPath(url.path), packagesOnly: true)
             return folder.state == .unlocked
                 ? .reveal(URL(fileURLWithPath: folder.path))
                 : .folderPanel(.open, folder: folder)
@@ -82,7 +82,7 @@ extension FolderService {
     }
 
     private func route(_ request: BridgeRequest) throws(RequestRejection) -> Presentation {
-        let path = try Self.validatedPath(request.path)
+        let path = try Self.canonicalPath(request.path)
         switch request.action {
         case .lock:
             return .lockWizard(folder: try lockableFolder(atPath: path))
@@ -110,6 +110,13 @@ extension FolderService {
             throw .pathNotStandardized
         }
         return trimmed
+    }
+
+    /// Der geprüfte Pfad in der Schreibweise des Registers. Erst prüfen, dann auflösen: so
+    /// gelten die Regeln für verbotene Orte dem Ort, an dem der Ordner wirklich liegt, auch
+    /// wenn der Weg dorthin über einen symbolischen Link führt.
+    static func canonicalPath(_ raw: String) throws(RequestRejection) -> String {
+        FolderPath.canonical(try validatedPath(raw))
     }
 
     /// Ein gewöhnlicher Ordner, der sich sperren lässt.
@@ -151,7 +158,7 @@ extension FolderService {
     /// Orte, die LatchFold nie sperrt: die Wurzel, der Benutzerordner und alles darüber, sowie
     /// die Library, in der auch die eigene Konfiguration liegt.
     private func isForbidden(_ path: String) -> Bool {
-        let home = environment.home.standardizedFileURL.path
+        let home = FolderPath.canonical(environment.home.path)
         let library = home + "/Library"
         return path == "/" || path == home || home.hasPrefix(path + "/")
             || path == library || path.hasPrefix(library + "/")

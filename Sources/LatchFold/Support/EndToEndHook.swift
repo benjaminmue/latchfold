@@ -109,7 +109,8 @@
         }
 
         private static func folderID(atPath path: String, service: FolderService) async throws -> UUID {
-            guard let folder = await service.folders().first(where: { $0.path == path }) else {
+            let wanted = FolderPath.canonical(path)
+            guard let folder = await service.folders().first(where: { $0.path == wanted }) else {
                 throw HookError.unknownFolder(path)
             }
             return folder.id

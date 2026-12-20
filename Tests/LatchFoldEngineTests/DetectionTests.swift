@@ -1,4 +1,5 @@
 import Foundation
+import LatchFoldCore
 import Testing
 @testable import LatchFoldEngine
 
@@ -134,8 +135,9 @@ import Testing
             #expect(report.hasOpenFiles)
             #expect(report.processNames == [OpenFileScanner.name(of: getpid())])
             // Der Kernel führt `/var` als `/private/var`. Beide Schreibweisen meinen denselben Ordner.
-            #expect(folder.path != CanonicalPath.of(folder))
-            #expect(OpenFileScanner.scan(below: URL(fileURLWithPath: CanonicalPath.of(folder))).hasOpenFiles)
+            let throughLink = folder.standardizedFileURL
+            #expect(throughLink.path != FolderPath.resolved(folder))
+            #expect(OpenFileScanner.scan(below: throughLink).hasOpenFiles)
             try handle.close()
             #expect(!OpenFileScanner.scan(below: folder).hasOpenFiles)
         }
@@ -168,7 +170,7 @@ import Testing
                 sleeper.terminate()
                 sleeper.waitUntilExit()
             }
-            #expect(OpenFileScanner.paths(heldBy: sleeper.processIdentifier).first == CanonicalPath.of(folder.appendingPathComponent("sub")))
+            #expect(OpenFileScanner.paths(heldBy: sleeper.processIdentifier).first == FolderPath.resolved(folder.appendingPathComponent("sub")))
             #expect(OpenFileScanner.scan(below: folder) == OpenFilesReport(processNames: ["sleep"]))
         }
     }
@@ -183,7 +185,7 @@ import Testing
 
     @Test func pathsOfThisProcessStartWithItsWorkingDirectory() {
         let paths = OpenFileScanner.paths(heldBy: getpid())
-        #expect(paths.first == CanonicalPath.of(URL(fileURLWithPath: FileManager.default.currentDirectoryPath)))
+        #expect(paths.first == FolderPath.resolved(URL(fileURLWithPath: FileManager.default.currentDirectoryPath)))
     }
 
     /// Prozesse anderer Benutzer und nicht vorhandene Prozesse sind nicht einsehbar.

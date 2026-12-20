@@ -64,13 +64,18 @@ readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Framework
 
 scripts/build-app.sh --debug --no-gate > /dev/null
 
-# The path is used as macOS hands it out (/var/folders/...). Mount tables show the same place
-# as /private/var/..., so those are searched for the unique folder name instead.
+# The path is used as macOS hands it out (/var/folders/...): a path through a symbolic link,
+# /var points to /private/var. LatchFold keeps the folder under its resolved path
+# ($REAL_FOLDER) and must find it under both. Mount tables are searched for the unique folder
+# name instead.
 readonly TEMP_ROOT="${TMPDIR:-/tmp}"
 readonly WORK="$(mktemp -d "${TEMP_ROOT%/}/latchfold-e2e.XXXXXX")"
 readonly WORK_NAME="$(basename "$WORK")"
 readonly FOLDER="$WORK/home/Tax 2026"
 readonly PACKAGE="$FOLDER.latchfold"
+mkdir -p "$WORK/home"
+readonly REAL_FOLDER="$(cd "$WORK/home" && pwd -P)/Tax 2026"
+[[ $REAL_FOLDER != "$FOLDER" ]] || echo "note: the temporary folder has no symbolic link in its path here"
 readonly LOG="$WORK/presentations.log"
 export LATCHFOLD_E2E_STORAGE="$WORK/support"
 export LATCHFOLD_E2E_PASSWORD="e2e correct horse battery"
@@ -223,7 +228,7 @@ stop_agent
 
 step "state after the app has quit"
 hook list | tee "$WORK/list.txt"
-grep -qF "$FOLDER locked" "$WORK/list.txt" || fail "the folder is not listed as locked"
+grep -qF "$REAL_FOLDER locked" "$WORK/list.txt" || fail "the folder is not listed as locked under its resolved path"
 
 if [[ $with_window == 1 ]]; then
     cat > "$WORK/windows.swift" <<'SWIFT'
@@ -278,13 +283,14 @@ SWIFT
         cp -R "$window_shots" "dist/snapshots/window/$language"
         stop_agent
         # Unblocking lifts the block and nothing else: the folder is still locked.
-        hook list | grep -qF "$FOLDER locked" || fail "the folder is not locked after unblocking"
+        hook list | grep -qF "$REAL_FOLDER locked" || fail "the folder is not locked after unblocking"
         [[ ! -e $FOLDER ]] || fail "unblocking opened the folder"
     done
 fi
 
 step "remove protection"
-hook remove-protection "$FOLDER"
+# Locked through the path with the symbolic link, removed through the resolved one.
+hook remove-protection "$REAL_FOLDER"
 [[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "restored content differs from the original"
 [[ ! -e $PACKAGE ]] || fail "the package is still there"
 

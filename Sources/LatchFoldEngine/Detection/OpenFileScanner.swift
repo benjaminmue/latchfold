@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import LatchFoldCore
 
 /// Welche Prozesse etwas in einem Ordner offen halten.
 public struct OpenFilesReport: Equatable, Sendable {
@@ -24,7 +25,7 @@ public struct OpenFilesReport: Equatable, Sendable {
 /// das Aushängen, das in beiden Fällen scheitert.
 public enum OpenFileScanner {
     public static func scan(below folder: URL) -> OpenFilesReport {
-        let root = CanonicalPath.of(folder)
+        let root = FolderPath.resolved(folder)
         let prefix = root.hasSuffix("/") ? root : root + "/"
         let holders = processIdentifiers().filter { pid in
             paths(heldBy: pid).contains { $0 == root || $0.hasPrefix(prefix) }

@@ -1,4 +1,5 @@
 import Foundation
+import LatchFoldCore
 
 /// Dienste, die Ordner mit einer Cloud abgleichen.
 public enum SyncService: String, Sendable, CaseIterable {
@@ -27,13 +28,13 @@ public struct SyncLocationDetector: Sendable {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         domainIdentifier: @escaping @Sendable (URL) -> String? = SyncLocationDetector.readDomainIdentifier
     ) {
-        self.home = URL(fileURLWithPath: CanonicalPath.of(home))
+        self.home = URL(fileURLWithPath: FolderPath.resolved(home))
         self.domainIdentifier = domainIdentifier
     }
 
     /// Der Dienst, in dessen Bereich `folder` liegt, oder `nil`.
     public func service(for folder: URL) -> SyncService? {
-        var current = URL(fileURLWithPath: CanonicalPath.of(folder))
+        var current = URL(fileURLWithPath: FolderPath.resolved(folder))
         let homeComponents = home.pathComponents
         // Vom Ordner aufwärts bis unter den Benutzerordner.
         while current.pathComponents.count > homeComponents.count,
