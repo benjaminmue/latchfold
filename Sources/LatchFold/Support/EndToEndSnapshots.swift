@@ -69,8 +69,9 @@
             await settings.unlock()
             await settings.select(.escalating)
             await settings.select(.custom)
-            for section in SettingsSection.allCases {
-                await capture("settings-" + section.rawValue, SettingsView(model: settings, section: section))
+            for section in SettingsModel.Section.allCases {
+                settings.section = section
+                await capture("settings-" + section.rawValue, SettingsView(model: settings))
             }
             return "wrote \(count) snapshots to \(output.path)"
         }

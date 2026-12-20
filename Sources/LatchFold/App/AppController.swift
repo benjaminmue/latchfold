@@ -98,6 +98,9 @@ final class AppController {
         windows.show("settings", title: loc("settings.windowTitle"), resizable: true, onClose: model.lock) {
             SettingsView(model: model)
         }
+        #if DEBUG
+            EndToEndWindowCheck.runIfRequested(model: model, window: windows.window("settings"))
+        #endif
     }
 
     private func showLockWizard(for folder: URL) async {

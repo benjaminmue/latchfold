@@ -37,6 +37,13 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         bringToFront(window)
     }
 
+    #if DEBUG
+        /// Für den Prüfhaken, der das echte Fenster vermisst und abbildet.
+        func window(_ identifier: String) -> NSWindow? {
+            entries[identifier]?.window
+        }
+    #endif
+
     func close(_ identifier: String) {
         entries[identifier]?.window.close()
     }

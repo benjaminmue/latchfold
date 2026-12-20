@@ -37,9 +37,14 @@ import Testing
         #expect(model.gate == .unlocked && model.gateFeedback == .none && !model.isBusy)
         #expect(model.folders.map(\.name) == ["Tax 2026"])
 
-        // Schliessen des Fensters sperrt wieder und leert die Liste.
+        // Schliessen des Fensters sperrt wieder, leert die Liste und beginnt beim ersten Bereich.
+        #expect(model.section == .folders)
+        model.section = .security
         model.lock()
-        #expect(model.gate == .locked && model.folders.isEmpty)
+        #expect(model.gate == .locked && model.folders.isEmpty && model.section == .folders)
+        // Nach dem Schliessen gilt die Sperre wieder: nichts lädt ohne erneute Anmeldung.
+        await model.refreshFolders()
+        #expect(model.folders.isEmpty)
     }
 
     @Test func blocksAfterTooManyWrongAppPasswords() async throws {

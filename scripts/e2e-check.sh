@@ -24,8 +24,10 @@
 # in English and German, without showing anything on screen. For a visual review of the UI.
 #
 # With --with-window the app is additionally started the way a user starts it. The settings
-# window must appear (locked, asking for the app password). This shows one LatchFold window on
-# screen for a few seconds, then the app is stopped.
+# window must appear locked. The test hook then enters the app password and walks through all
+# five sections of the real window: every view must lie inside the window and the lists must
+# show their rows. Pictures go to dist/snapshots/window/. This shows one LatchFold window on
+# screen for about ten seconds, then the app is stopped.
 #
 # Usage: scripts/e2e-check.sh [--with-extension] [--with-window] [--snapshots]
 set -euo pipefail
@@ -182,34 +184,56 @@ step "state after the app has quit"
 hook list | tee "$WORK/list.txt"
 grep -qF "$FOLDER locked" "$WORK/list.txt" || fail "the folder is not listed as locked"
 
-step "remove protection"
-hook remove-protection "$FOLDER"
-[[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "restored content differs from the original"
-[[ ! -e $PACKAGE ]] || fail "the package is still there"
-
 if [[ $with_window == 1 ]]; then
-    step "started like a user: the settings window opens"
+    step "started like a user: the settings window opens, the gate unlocks, every section is laid out"
     : > "$LOG"
-    open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" -a "$APP"
+    readonly WINDOW_SHOTS="$WORK/window"
+    mkdir -p "$WINDOW_SHOTS"
+    open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" \
+        --env "LATCHFOLD_E2E_PASSWORD=$LATCHFOLD_E2E_PASSWORD" \
+        --env "LATCHFOLD_E2E_WINDOW_SNAPSHOTS=$WINDOW_SHOTS" -a "$APP"
     wait_for pgrep -f "$BINARY" || fail "the app did not start"
     agent_pid="$(pgrep -f "$BINARY" | head -1)"
     expect_logged "settings"
     cat > "$WORK/windows.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
-// Zählt die normalen Fenster eines Prozesses, die auf dem Bildschirm sind.
+// Nennt die normalen Fenster eines Prozesses, die auf dem Bildschirm sind.
 let pid = Int(CommandLine.arguments[1]) ?? 0
 let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-print(windows.filter { $0[kCGWindowOwnerPID as String] as? Int == pid && $0[kCGWindowLayer as String] as? Int == 0 }.count)
+for window in windows where window[kCGWindowOwnerPID as String] as? Int == pid
+    && window[kCGWindowLayer as String] as? Int == 0 {
+    print(window[kCGWindowNumber as String] as? Int ?? 0)
+}
 SWIFT
-    sleep 1
-    window_count="$(swift "$WORK/windows.swift" "$agent_pid")"
-    echo "windows on screen: $window_count"
-    [[ $window_count == 1 ]] || fail "expected exactly one window"
+    swiftc -O -o "$WORK/windows" "$WORK/windows.swift"
+    # The window is checked from the inside: the gate comes first, then the hook enters the
+    # app password and measures every section of the real window.
+    expect_logged "window ok gate"
+    window_ids="$("$WORK/windows" "$agent_pid")"
+    echo "windows on screen: $(echo "$window_ids" | grep -c .)"
+    [[ "$(echo "$window_ids" | grep -c .)" == 1 ]] || fail "expected exactly one window"
+    expect_logged "window ok folders"
+    # A picture of the screen itself, if this terminal may record the screen.
+    screencapture -x -o -l "$window_ids" "$WINDOW_SHOTS/screen-folders.png" 2> /dev/null \
+        || echo "note: screen capture is not permitted here, only the app's own pictures exist"
+    expect_logged "window check finished"
+    grep "^window" "$LOG"
+    ! grep -q "^window broken" "$LOG" || fail "a section of the settings window is laid out wrongly"
+    [[ "$(grep -c "^window ok" "$LOG")" == 6 ]] || fail "expected the gate and five sections"
+    grep -q "window check finished gate=unlocked folders=1" "$LOG" || fail "the folder list is not loaded"
+    rm -rf dist/snapshots/window
+    mkdir -p dist/snapshots
+    cp -R "$WINDOW_SHOTS" dist/snapshots/window
     kill "$agent_pid"
     wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
     agent_pid=""
 fi
+
+step "remove protection"
+hook remove-protection "$FOLDER"
+[[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "restored content differs from the original"
+[[ ! -e $PACKAGE ]] || fail "the package is still there"
 
 if [[ $with_snapshots == 1 ]]; then
     step "snapshots of every window"

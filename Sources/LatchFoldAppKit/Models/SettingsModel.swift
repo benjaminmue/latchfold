@@ -31,6 +31,11 @@ public final class SettingsModel: ObservableObject {
         case unlocked
     }
 
+    /// Die Bereiche hinter der Sperre, in der Reihenfolge der Seitenleiste.
+    public enum Section: String, CaseIterable, Sendable {
+        case folders, wrongPassword, autoLock, security, updates
+    }
+
     public enum GateFeedback: Equatable, Sendable {
         case none
         case wrongPassword(remainingAttempts: Int)
@@ -46,6 +51,8 @@ public final class SettingsModel: ObservableObject {
     public static let defaultDestroyThreshold = 20
 
     @Published public var gatePassword = ""
+    /// Der gezeigte Bereich. Jedes Öffnen des Fensters beginnt bei den Ordnern.
+    @Published public var section = Section.folders
     @Published public private(set) var gate = Gate.locked
     @Published public private(set) var gateFeedback = GateFeedback.none
     @Published public private(set) var isBusy = false
@@ -98,6 +105,7 @@ public final class SettingsModel: ObservableObject {
     public func lock() {
         gate = .locked
         gatePassword = ""
+        section = .folders
         folders = []
         pendingReauthorization = nil
     }

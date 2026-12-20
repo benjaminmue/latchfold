@@ -99,7 +99,7 @@ The engine tests create small encrypted disk images in the system's temporary di
 
 `scripts/build-app.sh --debug` writes `dist/debug/LatchFold.app` instead. Only this debug build contains a test hook (`LatchFold --e2e ...`), which `scripts/e2e-check.sh` uses to lock, unlock, relock and unprotect a test folder with the real service. The hook refuses to run without its own storage folder and is compiled out of release builds; the build script checks the release binary for it.
 
-`scripts/e2e-check.sh` also starts the debug app through a `latchfold://` link, sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens when started like a user), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
+`scripts/e2e-check.sh` also starts the debug app through a `latchfold://` link, sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens locked when started like a user; the test hook then unlocks it and checks the layout of all five sections in the real window, pictures in `dist/snapshots/window/`), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
 
 ### Install locally
 

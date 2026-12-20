@@ -19,12 +19,17 @@
         /// Hält fest, was die laufende App aus einer Anfrage gemacht hat, damit das Skript
         /// abgelehnte URLs nachweisen kann.
         static func record(_ presentation: Presentation) {
+            log("\(presentation)")
+        }
+
+        /// Schreibt eine Zeile ins Protokoll des Prüfskripts.
+        static func log(_ line: String) {
             guard let path = environment["LATCHFOLD_E2E_LOG"],
                   let handle = FileHandle(forWritingAtPath: path)
             else { return }
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: Data("\(presentation)\n".utf8))
+            try? handle.write(contentsOf: Data("\(line)\n".utf8))
         }
 
         @MainActor static func runIfRequested() -> Bool {

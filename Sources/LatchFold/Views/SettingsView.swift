@@ -4,12 +4,6 @@ import SwiftUI
 /// Das Einstellungsfenster. Zuerst die Sperre, dahinter fünf Bereiche.
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
-    @State private var section: SettingsSection
-
-    init(model: SettingsModel, section: SettingsSection = .folders) {
-        self.model = model
-        _section = State(initialValue: section)
-    }
 
     var body: some View {
         Group {
@@ -23,7 +17,7 @@ struct SettingsView: View {
 
     private var sections: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $section) { section in
+            List(SettingsModel.Section.allCases, id: \.self, selection: $model.section) { section in
                 Label(section.title, systemImage: section.symbol).tag(section)
             }
             .navigationSplitViewColumnWidth(200)
@@ -34,12 +28,12 @@ struct SettingsView: View {
                     Text(failure.message).font(.callout).foregroundStyle(.red).padding([.horizontal, .bottom], 20)
                 }
             }
-            .navigationTitle(section.title)
+            .navigationTitle(model.section.title)
         }
     }
 
     @ViewBuilder private var detail: some View {
-        switch section {
+        switch model.section {
         case .folders: FoldersSection(model: model)
         case .wrongPassword: WrongPasswordSection(model: model)
         case .autoLock: AutoLockSection(model: model)
@@ -49,11 +43,7 @@ struct SettingsView: View {
     }
 }
 
-enum SettingsSection: String, CaseIterable, Identifiable {
-    case folders, wrongPassword, autoLock, security, updates
-
-    var id: String { rawValue }
-
+extension SettingsModel.Section {
     var title: String {
         loc("settings.section." + rawValue)
     }
@@ -180,8 +170,9 @@ struct FoldersSection: View {
                     Text(loc("settings.folders.empty")).foregroundStyle(.secondary)
                 }
             }
+            // Ohne `fixedSize`: neben der Tabelle meldet die Spalte sonst eine unbegrenzte
+            // Wunschhöhe, und die geteilte Ansicht wächst im echten Fenster über dessen Rand hinaus.
             Text(loc("settings.folders.footer")).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
         .task {
@@ -241,7 +232,7 @@ struct SecuritySection: View {
             ))
             .disabled(!model.isBiometryAvailable)
             Text(loc(model.isBiometryAvailable ? "settings.security.touchID.note" : "settings.security.touchID.unavailable"))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).foregroundStyle(.secondary)
             Button(loc("settings.security.changePassword")) { isChangingPassword = true }
         }
         .sheet(isPresented: $isChangingPassword) {
