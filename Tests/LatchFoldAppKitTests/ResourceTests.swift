@@ -1,0 +1,109 @@
+import Foundation
+import LatchFoldBridge
+import LatchFoldEngine
+import Testing
+
+/// Prüft, was nur zusammen stimmt: Texte in beiden Sprachen, Schlüssel im Code, Angaben im
+/// Info.plist. Die Dateien liegen im Repo neben den Quellen.
+@Suite struct ResourceTests {
+    private static let root = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    private static func strings(_ path: String) throws -> [String: String] {
+        let data = try Data(contentsOf: root.appendingPathComponent(path))
+        return try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+    }
+
+    private static func plist(_ path: String) throws -> [String: Any] {
+        let data = try Data(contentsOf: root.appendingPathComponent(path))
+        return try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    }
+
+    /// Platzhalter eines Textes in fester Reihenfolge, etwa `%1$d` und `%@`.
+    private static func placeholders(in text: String) -> [String] {
+        text.matches(of: /%(\d+\$)?[@d]/).map { String($0.output.0) }.sorted()
+    }
+
+    @Test(arguments: ["Resources", "Resources/Extension"])
+    func bothLanguagesHaveTheSameKeysAndPlaceholders(directory: String) throws {
+        let english = try Self.strings(directory + "/en.lproj/Localizable.strings")
+        let german = try Self.strings(directory + "/de.lproj/Localizable.strings")
+        #expect(Set(english.keys) == Set(german.keys))
+        for (key, text) in english {
+            #expect(Self.placeholders(in: text) == Self.placeholders(in: german[key] ?? ""), "\(key)")
+            #expect(!text.isEmpty && german[key]?.isEmpty == false, "\(key)")
+        }
+    }
+
+    /// Jeder Schlüssel, den die App nachschlägt, hat einen Text, und kein Text ist verwaist.
+    @Test func everyKeyUsedByTheAppExists() throws {
+        let english = try Self.strings("Resources/en.lproj/Localizable.strings")
+        let sources = Self.root.appendingPathComponent("Sources/LatchFold")
+        var used = Set<String>()
+        for case let file as URL in try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+            where file.pathExtension == "swift" {
+            let code = try String(contentsOf: file, encoding: .utf8)
+            used.formUnion(code.matches(of: /"([a-zA-Z]+(\.[a-zA-Z]+)+\.?)"/).map { String($0.output.1) })
+        }
+        // Zusammengesetzte Schlüssel: Bereiche der Einstellungen sowie Einzahl und Mehrzahl.
+        let known = Set(english.keys.map { key in
+            for suffix in [".one", ".other"] where key.hasSuffix(suffix) {
+                return String(key.dropLast(suffix.count))
+            }
+            return key.hasPrefix("settings.section.") ? "settings.section." : key
+        })
+        #expect(known.subtracting(used) == [])
+        let prefixes = ["button.", "menu.", "password.", "touchid.", "codes.", "working.", "wizard.", "panel.",
+                        "lockNow.", "failure.", "state.", "config.", "firstRun.", "settings."]
+        let lookedUp = used.filter { key in prefixes.contains { key.hasPrefix($0) } }
+        #expect(lookedUp.subtracting(known) == [])
+    }
+
+    @Test func extensionTextsCoverEveryMenuAction() throws {
+        let texts = try Self.strings("Resources/Extension/en.lproj/Localizable.strings")
+        #expect(Set(texts.keys) == Set(BridgeAction.allCases.map(\.titleKey) + ["badge.unlocked"]))
+    }
+
+    /// Schweizer Rechtschreibung und kein Geviertstrich, in keiner Sprache.
+    @Test func textsFollowTheWritingRules() throws {
+        for path in ["Resources/en.lproj/Localizable.strings", "Resources/de.lproj/Localizable.strings",
+                     "Resources/Extension/en.lproj/Localizable.strings",
+                     "Resources/Extension/de.lproj/Localizable.strings",
+                     "Resources/de.lproj/InfoPlist.strings"] {
+            let text = try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
+            #expect(!text.contains("\u{2014}"), "\(path)")
+            #expect(!text.contains("\u{DF}"), "\(path)")
+        }
+    }
+
+    @Test func appBundleDeclaresSchemeAndPackageType() throws {
+        let info = try Self.plist("Resources/Info.plist")
+        #expect(info["CFBundleIdentifier"] as? String == "ch.bebamu.latchfold")
+        #expect(info["CFBundleShortVersionString"] as? String == "0.1.0")
+        #expect(info["LSUIElement"] as? Bool == true)
+
+        let schemes = (info["CFBundleURLTypes"] as? [[String: Any]])?.first?["CFBundleURLSchemes"] as? [String]
+        #expect(schemes == [BridgeRequest.scheme])
+
+        let exported = try #require((info["UTExportedTypeDeclarations"] as? [[String: Any]])?.first)
+        #expect(exported["UTTypeIdentifier"] as? String == "ch.bebamu.latchfold.vault")
+        #expect((exported["UTTypeConformsTo"] as? [String])?.contains("com.apple.package") == true)
+        let tags = exported["UTTypeTagSpecification"] as? [String: [String]]
+        #expect(tags?["public.filename-extension"] == [VaultPackage.pathExtension])
+
+        let document = try #require((info["CFBundleDocumentTypes"] as? [[String: Any]])?.first)
+        #expect(document["LSHandlerRank"] as? String == "Owner")
+        #expect(document["LSItemContentTypes"] as? [String] == ["ch.bebamu.latchfold.vault"])
+    }
+
+    @Test func extensionBundleIsASandboxedFinderSyncExtension() throws {
+        let info = try Self.plist("Resources/Extension/Info.plist")
+        #expect((info["CFBundleIdentifier"] as? String)?.hasPrefix("ch.bebamu.latchfold.") == true)
+        let attributes = info["NSExtension"] as? [String: Any]
+        #expect(attributes?["NSExtensionPointIdentifier"] as? String == "com.apple.FinderSync")
+        #expect(attributes?["NSExtensionPrincipalClass"] as? String == "FinderSync")
+        let entitlements = try Self.plist("Resources/Extension/LatchFoldFinder.entitlements")
+        #expect(entitlements["com.apple.security.app-sandbox"] as? Bool == true)
+        #expect(entitlements.count == 1)
+    }
+}

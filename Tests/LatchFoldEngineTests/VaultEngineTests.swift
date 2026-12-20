@@ -757,6 +757,35 @@ private func visibleNames(in directory: URL) throws -> [String] {
     }
 }
 
+/// Vernichten nach zu vielen Fehlversuchen: der Ordner ist danach endgültig weg.
+@Suite(.serialized) struct VaultEngineDestroyTests {
+    @Test func destroyRemovesALockedPackage() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
+            try engine.destroy(package: package)
+            #expect(!exists(package.url))
+            #expect(!exists(package.folder))
+            #expect(throws: VaultError.notAPackage(package.url.path)) { try engine.destroy(package: package) }
+        }
+    }
+
+    /// Entsperrt: das Volume wird ausgehängt, der Einhängepunkt verschwindet mit.
+    @Test func destroyDetachesAnUnlockedFolder() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            try engine.destroy(package: package)
+            #expect(!engine.isUnlocked(package))
+            #expect(!exists(package.url))
+            #expect(!exists(package.folder))
+        }
+    }
+}
+
 @Suite struct VaultEngineRecoveryTests {
     @Test func stepSequences() {
         #expect(VaultStep.lockSequence == [

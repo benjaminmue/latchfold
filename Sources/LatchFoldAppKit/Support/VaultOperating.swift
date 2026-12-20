@@ -1,0 +1,21 @@
+import Foundation
+import LatchFoldCore
+import LatchFoldEngine
+
+/// Was der Ordnerdienst von der Engine braucht. Hinter einem Protokoll, damit sich seine Regeln
+/// ohne echte Disk-Images prüfen lassen.
+public protocol VaultOperating: Sendable {
+    func lock(
+        folder: URL, header: VaultHeader, folderKey: FolderKey, progress: VaultEngine.ProgressHandler
+    ) throws -> VaultPackage
+    func unlock(package: VaultPackage, folderKey: FolderKey) throws -> URL
+    func relock(package: VaultPackage) throws
+    func removeProtection(
+        package: VaultPackage, folderKey: FolderKey, progress: VaultEngine.ProgressHandler
+    ) throws -> URL
+    func destroy(package: VaultPackage) throws
+    func isUnlocked(_ package: VaultPackage) -> Bool
+    func recoverPendingOperations() throws -> [RecoveryReport]
+}
+
+extension VaultEngine: VaultOperating {}

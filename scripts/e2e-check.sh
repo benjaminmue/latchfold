@@ -1,0 +1,228 @@
+#!/bin/bash
+# End-to-end check of the built app, without touching anything of the user.
+#
+# It builds the debug bundle (dist/debug/LatchFold.app), which contains a test hook that the
+# release build does not have, and drives the real service through it: real Argon2id, real
+# Secure Enclave key for the configuration, real encrypted disk images.
+#
+#   1. lock a test folder, check that only the encrypted package is left,
+#   2. wrong password is counted, right password unlocks, the files are back and identical,
+#   3. the running app receives latchfold:// URLs: hostile ones are rejected and change
+#      nothing, "lock-now" for the unlocked folder locks it,
+#   4. remove protection, the plain folder is back and identical,
+#   5. nothing stays mounted, the temporary folder is removed.
+#
+# Everything lives in a fresh temporary folder: the test folder and the app's storage
+# (LATCHFOLD_E2E_STORAGE). The real settings in ~/Library/Application Support/LatchFold are
+# never read or written. Only the process started here is stopped.
+#
+# With --with-extension the Finder extension of the debug bundle is additionally registered
+# and enabled for a moment, to see that Finder loads it. It is disabled and unregistered
+# again before the script ends.
+#
+# With --snapshots every window is additionally drawn into PNG files under dist/snapshots/,
+# in English and German, without showing anything on screen. For a visual review of the UI.
+#
+# With --with-window the app is additionally started the way a user starts it. The settings
+# window must appear (locked, asking for the app password). This shows one LatchFold window on
+# screen for a few seconds, then the app is stopped.
+#
+# Usage: scripts/e2e-check.sh [--with-extension] [--with-window] [--snapshots]
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+with_extension=0
+with_snapshots=0
+with_window=0
+for argument in "$@"; do
+    case "$argument" in
+        --with-extension) with_extension=1 ;;
+        --snapshots) with_snapshots=1 ;;
+        --with-window) with_window=1 ;;
+        *) echo "usage: scripts/e2e-check.sh [--with-extension] [--with-window] [--snapshots]" >&2; exit 2 ;;
+    esac
+done
+
+readonly APP="$PWD/dist/debug/LatchFold.app"
+readonly BINARY="$APP/Contents/MacOS/LatchFold"
+readonly APPEX="$APP/Contents/PlugIns/LatchFoldFinder.appex"
+readonly EXTENSION_ID="ch.bebamu.latchfold.finder"
+readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+scripts/build-app.sh --debug --no-gate > /dev/null
+
+# The path is used as macOS hands it out (/var/folders/...). Mount tables show the same place
+# as /private/var/..., so those are searched for the unique folder name instead.
+readonly TEMP_ROOT="${TMPDIR:-/tmp}"
+readonly WORK="$(mktemp -d "${TEMP_ROOT%/}/latchfold-e2e.XXXXXX")"
+readonly WORK_NAME="$(basename "$WORK")"
+readonly FOLDER="$WORK/home/Tax 2026"
+readonly PACKAGE="$FOLDER.latchfold"
+readonly LOG="$WORK/presentations.log"
+export LATCHFOLD_E2E_STORAGE="$WORK/support"
+export LATCHFOLD_E2E_PASSWORD="e2e correct horse battery"
+agent_pid=""
+extension_registered=0
+
+cleanup() {
+    local status=$?
+    if [[ -n $agent_pid ]] && kill -0 "$agent_pid" 2> /dev/null; then
+        kill "$agent_pid" 2> /dev/null || true
+    fi
+    if [[ $extension_registered == 1 ]]; then
+        pluginkit -e ignore -i "$EXTENSION_ID" 2> /dev/null || true
+        pluginkit -r "$APPEX" 2> /dev/null || true
+    fi
+    # A failed run may leave the test image attached. Detach only what lives in our folder.
+    if [[ -d $FOLDER ]] && mount | grep -qF "$WORK_NAME"; then
+        hdiutil detach "$FOLDER" > /dev/null 2>&1 || true
+    fi
+    "$LSREGISTER" -u "$APP" > /dev/null 2>&1 || true
+    pluginkit -r "$APPEX" > /dev/null 2>&1 || true
+    [[ $WORK == */latchfold-e2e.* ]] && rm -rf "$WORK"
+    if [[ $status == 0 ]]; then
+        echo "E2E OK"
+    else
+        echo "E2E FAILED" >&2
+    fi
+}
+trap cleanup EXIT
+
+step() { echo "--- $1"; }
+fail() { echo "FAIL: $1" >&2; exit 1; }
+hook() { "$BINARY" --e2e "$@"; }
+# Hidden entries at the top level belong to the volume (.fseventsd, the volume icon), not to
+# the content, and are left out.
+checksums() { (cd "$1" && find . -type f ! -path './.*' -exec shasum -a 256 {} + | sort -k 2); }
+
+# Waits up to 20 seconds until the given command succeeds.
+wait_for() {
+    for _ in $(seq 1 40); do
+        "$@" > /dev/null 2>&1 && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+mkdir -p "$FOLDER/sub"
+echo "secret-content-of-a" > "$FOLDER/a.txt"
+head -c 300000 /dev/urandom > "$FOLDER/sub/b.bin"
+readonly BEFORE="$(checksums "$FOLDER")"
+
+step "first run: set the app password"
+hook setup
+
+step "lock"
+hook lock "$FOLDER"
+[[ -d $PACKAGE ]] || fail "the package is missing"
+[[ ! -e $FOLDER ]] || fail "the plain folder is still there"
+[[ -f $PACKAGE/header.json ]] || fail "the package has no header"
+! grep -rqa "secret-content-of-a" "$WORK/home" || fail "plain text found in the package"
+! grep -rqa "Tax 2026" "$LATCHFOLD_E2E_STORAGE" || fail "the folder name is readable in the configuration"
+
+step "wrong password is counted"
+hook wrong-password "$FOLDER" | tee "$WORK/wrong.txt"
+grep -q "wrongSecret(remainingAttempts: 4)" "$WORK/wrong.txt" || fail "unexpected answer to a wrong password"
+[[ ! -e $FOLDER ]] || fail "a wrong password unlocked the folder"
+
+step "unlock"
+hook unlock "$FOLDER"
+[[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "unlocked content differs from the original"
+
+step "a URL starts the app in the background: hostile URLs are rejected"
+: > "$LOG"
+send() { open -g -a "$APP" "$1"; }
+encoded() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"; }
+expect_logged() { wait_for grep -qF "$1" "$LOG" || { cat "$LOG"; fail "expected in the log: $1"; }; }
+
+# The first URL launches the app, the way a click in the Finder menu does when LatchFold is not
+# running. Started by a URL it must stay in the background and open no window.
+[[ -z "$(pgrep -f "$BINARY" || true)" ]] || fail "a debug LatchFold is already running"
+open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" -a "$APP" \
+    "latchfold://remove-protection?path=$(encoded "$FOLDER/../Tax 2026")"
+wait_for pgrep -f "$BINARY" || fail "the app did not start"
+agent_pid="$(pgrep -f "$BINARY" | head -1)"
+expect_logged "rejected(LatchFoldAppKit.RequestRejection.pathNotStandardized)"
+! grep -qE "^(settings|firstRun)" "$LOG" || fail "the app opened a window although a URL started it"
+send "latchfold://change-password?path=$(encoded "home/Tax 2026")"
+expect_logged "rejected(LatchFoldAppKit.RequestRejection.relativePath)"
+send "latchfold://lock-now?path=$(encoded "$WORK/home")"
+expect_logged "rejected(LatchFoldAppKit.RequestRejection.notRegistered)"
+send "latchfold://lock?path=/"
+expect_logged "rejected(LatchFoldAppKit.RequestRejection.forbiddenLocation)"
+send "latchfold://destroy?path=$(encoded "$FOLDER")"
+expect_logged "rejected(LatchFoldAppKit.RequestRejection.malformedURL)"
+[[ "$(pgrep -f "$BINARY" | wc -l | tr -d ' ')" == 1 ]] || fail "a second app instance was started"
+[[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "a rejected URL changed the folder"
+[[ -d $PACKAGE ]] || fail "a rejected URL removed the package"
+
+step "running app: lock-now URL locks the unlocked folder"
+send "latchfold://lock-now?path=$(encoded "$FOLDER")"
+expect_logged "lockNow(folderID:"
+wait_for test ! -e "$FOLDER" || fail "the folder was not locked"
+
+if [[ $with_extension == 1 ]]; then
+    step "Finder loads the extension"
+    pluginkit -a "$APPEX"
+    extension_registered=1
+    pluginkit -e use -i "$EXTENSION_ID"
+    wait_for pgrep -f "$APPEX/Contents/MacOS/LatchFoldFinder" || fail "Finder did not start the extension"
+    pluginkit -m -i "$EXTENSION_ID"
+    pluginkit -e ignore -i "$EXTENSION_ID"
+    pluginkit -r "$APPEX"
+    extension_registered=0
+fi
+
+kill "$agent_pid"
+wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
+agent_pid=""
+
+step "state after the app has quit"
+hook list | tee "$WORK/list.txt"
+grep -qF "$FOLDER locked" "$WORK/list.txt" || fail "the folder is not listed as locked"
+
+step "remove protection"
+hook remove-protection "$FOLDER"
+[[ "$(checksums "$FOLDER")" == "$BEFORE" ]] || fail "restored content differs from the original"
+[[ ! -e $PACKAGE ]] || fail "the package is still there"
+
+if [[ $with_window == 1 ]]; then
+    step "started like a user: the settings window opens"
+    : > "$LOG"
+    open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" -a "$APP"
+    wait_for pgrep -f "$BINARY" || fail "the app did not start"
+    agent_pid="$(pgrep -f "$BINARY" | head -1)"
+    expect_logged "settings"
+    cat > "$WORK/windows.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+// Zählt die normalen Fenster eines Prozesses, die auf dem Bildschirm sind.
+let pid = Int(CommandLine.arguments[1]) ?? 0
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+print(windows.filter { $0[kCGWindowOwnerPID as String] as? Int == pid && $0[kCGWindowLayer as String] as? Int == 0 }.count)
+SWIFT
+    sleep 1
+    window_count="$(swift "$WORK/windows.swift" "$agent_pid")"
+    echo "windows on screen: $window_count"
+    [[ $window_count == 1 ]] || fail "expected exactly one window"
+    kill "$agent_pid"
+    wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
+    agent_pid=""
+fi
+
+if [[ $with_snapshots == 1 ]]; then
+    step "snapshots of every window"
+    rm -rf dist/snapshots
+    for language in en de; do
+        snapshot_work="$WORK/snapshots-$language"
+        mkdir -p "$snapshot_work" "dist/snapshots"
+        LATCHFOLD_E2E_STORAGE="$snapshot_work/support" hook snapshots "$snapshot_work" -AppleLanguages "($language)"
+        cp -R "$snapshot_work/snapshots" "dist/snapshots/$language"
+    done
+    echo "see dist/snapshots/"
+fi
+
+step "nothing stays mounted"
+! hdiutil info | grep -qF "$WORK_NAME" || fail "an image of this run is still attached"
+! mount | grep -qF "$WORK_NAME" || fail "a volume of this run is still mounted"

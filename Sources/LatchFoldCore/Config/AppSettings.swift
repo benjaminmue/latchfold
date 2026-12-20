@@ -9,6 +9,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var idleLockEnabled = true
     public var idleLockMinutes = 5
     public var lockoutPolicy = LockoutPolicy.standard
+    /// Die Einstellungen verlangen das App-Passwort. Aus heisst: das Fenster öffnet sich direkt.
+    public var requireAppPassword = true
     public var touchIDForSettings = false
     public var checkForUpdatesDaily = true
     public var betaChannel = false
@@ -16,7 +18,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case idleLockEnabled, idleLockMinutes, lockoutPolicy, touchIDForSettings, checkForUpdatesDaily, betaChannel
+        case idleLockEnabled, idleLockMinutes, lockoutPolicy, requireAppPassword, touchIDForSettings
+        case checkForUpdatesDaily, betaChannel
     }
 
     public init(from decoder: Decoder) throws {
@@ -28,6 +31,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             ?? defaults.idleLockMinutes
         lockoutPolicy = try container.decodeIfPresent(LockoutPolicy.self, forKey: .lockoutPolicy)
             ?? defaults.lockoutPolicy
+        requireAppPassword = try container.decodeIfPresent(Bool.self, forKey: .requireAppPassword)
+            ?? defaults.requireAppPassword
         touchIDForSettings = try container.decodeIfPresent(Bool.self, forKey: .touchIDForSettings)
             ?? defaults.touchIDForSettings
         checkForUpdatesDaily = try container.decodeIfPresent(Bool.self, forKey: .checkForUpdatesDaily)

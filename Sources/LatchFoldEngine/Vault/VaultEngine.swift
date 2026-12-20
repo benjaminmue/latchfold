@@ -37,6 +37,11 @@ public enum RecoveryOutcome: Equatable, Sendable {
 public struct RecoveryReport: Equatable, Sendable {
     public let journal: URL
     public let outcome: RecoveryOutcome
+
+    public init(journal: URL, outcome: RecoveryOutcome) {
+        self.journal = journal
+        self.outcome = outcome
+    }
 }
 
 /// Sperrt, entsperrt und entschützt Ordner.

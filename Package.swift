@@ -8,6 +8,10 @@ let package = Package(
         .library(name: "LatchFoldCore", targets: ["LatchFoldCore"]),
         .library(name: "LatchFoldCrypto", targets: ["LatchFoldCrypto"]),
         .library(name: "LatchFoldEngine", targets: ["LatchFoldEngine"]),
+        .library(name: "LatchFoldBridge", targets: ["LatchFoldBridge"]),
+        .library(name: "LatchFoldAppKit", targets: ["LatchFoldAppKit"]),
+        .executable(name: "LatchFold", targets: ["LatchFold"]),
+        .executable(name: "LatchFoldFinder", targets: ["LatchFoldFinder"]),
     ],
     dependencies: [
         // Einzige Abhängigkeit. Fest auf eine Version gesetzt, bringt libsodium statisch mit.
@@ -35,9 +39,47 @@ let package = Package(
             dependencies: ["LatchFoldCore"],
             path: "Sources/LatchFoldEngine"
         ),
+        // Was App und Finder-Erweiterung austauschen: URL-Aufträge, Meldungen, Menülogik.
+        // Ohne Abhängigkeiten, damit die Erweiterung in ihrer Sandbox klein bleibt.
+        .target(
+            name: "LatchFoldBridge",
+            path: "Sources/LatchFoldBridge"
+        ),
+        // Die gesamte Logik der App ohne Fenster: Ordnerdienst, Prüfung eingehender Aufträge,
+        // Zustände von Assistent, Entsperr-Panel, Einstellungen und erstem Start.
+        .target(
+            name: "LatchFoldAppKit",
+            dependencies: ["LatchFoldCore", "LatchFoldCrypto", "LatchFoldEngine", "LatchFoldBridge"],
+            path: "Sources/LatchFoldAppKit"
+        ),
+        // Die App: Einstieg, Fenster und Systemanbindung. Dünn, ohne eigene Logik.
+        .executableTarget(
+            name: "LatchFold",
+            dependencies: ["LatchFoldAppKit", "LatchFoldBridge", "LatchFoldCore", "LatchFoldCrypto", "LatchFoldEngine"],
+            path: "Sources/LatchFold",
+            linkerSettings: [.linkedFramework("FinderSync")]
+        ),
+        // Die Finder-Erweiterung. Ihr Einstieg ist `NSExtensionMain` aus Foundation, ein
+        // eigenes `main` gibt es nicht. `scripts/build-app.sh` legt das Programm ins `.appex`.
+        .executableTarget(
+            name: "LatchFoldFinder",
+            dependencies: ["LatchFoldBridge"],
+            path: "Sources/LatchFoldFinder",
+            swiftSettings: [.unsafeFlags(["-parse-as-library", "-application-extension"])],
+            linkerSettings: [
+                .linkedFramework("FinderSync"),
+                .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-Xlinker", "-application_extension"]),
+            ]
+        ),
+        // Testhelfer, die mehrere Testmodule brauchen.
+        .target(
+            name: "LatchFoldTestSupport",
+            dependencies: ["LatchFoldCore"],
+            path: "Tests/LatchFoldTestSupport"
+        ),
         .testTarget(
             name: "LatchFoldCoreTests",
-            dependencies: ["LatchFoldCore"],
+            dependencies: ["LatchFoldCore", "LatchFoldTestSupport"],
             path: "Tests/LatchFoldCoreTests"
         ),
         .testTarget(
@@ -49,6 +91,16 @@ let package = Package(
             name: "LatchFoldEngineTests",
             dependencies: ["LatchFoldEngine"],
             path: "Tests/LatchFoldEngineTests"
+        ),
+        .testTarget(
+            name: "LatchFoldBridgeTests",
+            dependencies: ["LatchFoldBridge"],
+            path: "Tests/LatchFoldBridgeTests"
+        ),
+        .testTarget(
+            name: "LatchFoldAppKitTests",
+            dependencies: ["LatchFoldAppKit", "LatchFoldTestSupport"],
+            path: "Tests/LatchFoldAppKitTests"
         ),
     ],
     swiftLanguageModes: [.v6]

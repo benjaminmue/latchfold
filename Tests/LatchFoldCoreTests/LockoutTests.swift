@@ -89,6 +89,8 @@ private func failures(_ count: Int) -> [LockoutEvent] {
         #expect(armed.destroyAfterTotalFailures == 20)
         #expect(armed.preset == .escalating)
         #expect(try armed.withDestroyThreshold(nil) == LockoutPolicy.escalating)
+        #expect(armed.withoutDestroyThreshold == LockoutPolicy.escalating)
+        #expect(LockoutPolicy.standard.withoutDestroyThreshold == LockoutPolicy.standard)
         #expect(throws: LockoutPolicyError.invalidDestroyThreshold) {
             try LockoutPolicy.standard.withDestroyThreshold(0)
         }

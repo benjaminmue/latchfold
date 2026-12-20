@@ -1,0 +1,128 @@
+import Foundation
+import LatchFoldBridge
+import LatchFoldCore
+import LatchFoldCrypto
+import LatchFoldEngine
+import LatchFoldTestSupport
+import Testing
+@testable import LatchFoldAppKit
+
+@Suite struct FailureReasonTests {
+    @Test func translatesKnownErrors() {
+        #expect(FailureReason(DiskImageError.inUse) == .inUse)
+        #expect(FailureReason(VaultError.insufficientSpace(requiredBytes: 10, availableBytes: 5))
+            == .insufficientSpace(requiredBytes: 10, availableBytes: 5))
+        #expect(FailureReason(VaultError.destinationExists("/a")) == .destinationExists)
+        #expect(FailureReason(VaultError.mountpointOccupied("/a")) == .destinationExists)
+        #expect(FailureReason(VaultError.reservedName(".Trashes")) == .reservedName(".Trashes"))
+        #expect(FailureReason(VaultError.verificationFailed(relativePath: "a.txt")) == .verificationFailed)
+        #expect(FailureReason(VaultError.notAFolder("/a")) == .notAFolder)
+        #expect(FailureReason(PasswordPolicyError.tooShort(minimum: 12)) == .passwordTooShort(minimum: 12))
+        #expect(FailureReason(PasswordPolicyError.mismatch) == .passwordMismatch)
+        #expect(FailureReason(FolderServiceError.folderOffline) == .offline)
+        #expect(FailureReason(TestFailure.injected) == .other("injected"))
+    }
+}
+
+@Suite struct NewPasswordInputTests {
+    @Test func reportsProblemsOnlyOnceThereIsSomethingToJudge() {
+        var input = NewPasswordInput()
+        #expect(input.problem == nil && !input.isValid && input.strength == .weak)
+        input.password = "short"
+        #expect(input.problem == .tooShort(minimum: 12))
+        input.password = "correct horse battery"
+        #expect(input.problem == nil && !input.isValid)
+        input.confirmation = "correct horse"
+        #expect(input.problem == .mismatch && !input.isValid)
+        input.confirmation = "correct horse battery"
+        #expect(input.problem == nil && input.isValid)
+        #expect(input.strength == PasswordPolicy.strength(of: "correct horse battery"))
+    }
+}
+
+@Suite struct DirectorySizeTests {
+    @Test func sumsFilesBelowADirectory() throws {
+        let world = try TestWorld()
+        let folder = try world.makeFolder()
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 1000).write(to: folder.appendingPathComponent("sub/b.bin"))
+        #expect(DirectorySize.bytes(at: folder) == 1006)
+        #expect(DirectorySize.bytes(at: folder.appendingPathComponent("missing")) == 0)
+    }
+}
+
+@Suite struct ProgressFractionTests {
+    @Test func growsWithEveryStep() {
+        #expect(ProgressFraction.of(.prepared, in: VaultStep.lockSequence) == 0.1)
+        #expect(ProgressFraction.of(.sourceRemoved, in: VaultStep.lockSequence) == 1)
+        #expect(ProgressFraction.of(.headerWritten, in: VaultStep.removeProtectionSequence) == 0)
+    }
+}
+
+@Suite struct SharedConstantsTests {
+    @Test func bridgeAndEngineAgreeOnThePackageExtension() {
+        #expect(FinderState.packageExtension == VaultPackage.pathExtension)
+    }
+}
+
+/// Die produktive Umgebung von Anfang bis Ende: Argon2id, Konfiguration unter einem Schlüssel
+/// der Secure Enclave, echte Disk-Images. Alles in einem temporären Ordner.
+@Suite(.enabled(if: SecureEnclaveKeyProvider.isAvailable))
+struct LiveEnvironmentTests {
+    @Test func locksOpensRelocksAndRemovesProtection() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("latchfold-engine-tests-app-" + UUID().uuidString, isDirectory: true)
+            .standardizedFileURL
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Tax 2026", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("inhalt".utf8).write(to: folder.appendingPathComponent("a.txt"))
+
+        let locations = StorageLocations(directory: root.appendingPathComponent("support", isDirectory: true))
+        let broadcasts = Shared<[FolderStateBroadcast]>([])
+        let environment = ServiceEnvironment.live(
+            locations: locations,
+            touchIDKeys: { _ in nil },
+            finderEventsAvailable: { false },
+            publish: { broadcast in broadcasts.update { $0.append(broadcast) } }
+        )
+        #expect(environment.kdfParameters == .argon2idDefault)
+        #expect(abs(environment.now().timeIntervalSinceNow) < 5)
+        #expect(!environment.scanOpenFiles(root).hasOpenFiles)
+        #expect(environment.touchIDKeys("x") == nil)
+        #expect(!environment.finderEventsAvailable())
+
+        let service = FolderService(environment: environment)
+        #expect(try await service.start().isEmpty)
+        let password = "correct horse battery"
+        try await service.setInitialAppPassword(password, confirmation: password)
+        let vault = try await service.makeVault(
+            password: password, confirmation: password, folderName: "Tax 2026", allowTouchID: true
+        )
+        #expect(!vault.touchIDEnabled)
+        let locked = try await service.lock(folder: folder, vault: vault)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+
+        // Auf der Disk liegt nur Chiffretext, und ein zweiter Dienst liest ihn wieder.
+        let stored = try Data(contentsOf: locations.configuration)
+        #expect(stored.range(of: Data("Tax 2026".utf8)) == nil)
+        let second = FolderService(environment: environment)
+        try await second.start()
+        #expect(await second.folders().map(\.id) == [locked.id])
+
+        guard case .granted(let grant, _) = try await service.authenticate(folder: locked.id, with: .password(password))
+        else {
+            Issue.record("the password was not accepted")
+            return
+        }
+        let opened = try await service.open(grant)
+        #expect(try String(contentsOf: opened.appendingPathComponent("a.txt"), encoding: .utf8) == "inhalt")
+        #expect(broadcasts.value.last?.unlockedPaths == [folder.path])
+        #expect(try await service.lockNow(folder: locked.id) == .locked)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+
+        try await service.removeProtection(grant)
+        #expect(try String(contentsOf: folder.appendingPathComponent("a.txt"), encoding: .utf8) == "inhalt")
+        #expect(await service.folders().isEmpty)
+    }
+}

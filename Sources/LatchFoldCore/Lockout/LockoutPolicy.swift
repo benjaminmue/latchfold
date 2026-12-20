@@ -108,6 +108,11 @@ public struct LockoutPolicy: Codable, Equatable, Sendable {
         }
     }
 
+    /// Dieselben Stufen ohne Vernichten. Für das App-Passwort, an dem nichts zu vernichten ist.
+    public var withoutDestroyThreshold: LockoutPolicy {
+        LockoutPolicy(uncheckedStages: stages, destroyAfterTotalFailures: nil)
+    }
+
     /// Dieselbe Regel mit anderer Schwelle zum Vernichten.
     public func withDestroyThreshold(_ threshold: Int?) throws -> LockoutPolicy {
         try LockoutPolicy(stages: stages, destroyAfterTotalFailures: threshold)

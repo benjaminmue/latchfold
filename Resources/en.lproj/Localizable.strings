@@ -1,0 +1,208 @@
+/* LatchFold app, English (base). */
+
+/* Common buttons */
+"button.back" = "Back";
+"button.cancel" = "Cancel";
+"button.continue" = "Continue";
+"button.done" = "Done";
+
+/* Main menu, visible while a window is open */
+"menu.app.about" = "About LatchFold";
+"menu.app.hide" = "Hide LatchFold";
+"menu.app.quit" = "Quit LatchFold";
+"menu.edit" = "Edit";
+"menu.edit.undo" = "Undo";
+"menu.edit.redo" = "Redo";
+"menu.edit.cut" = "Cut";
+"menu.edit.copy" = "Copy";
+"menu.edit.paste" = "Paste";
+"menu.edit.selectAll" = "Select All";
+"menu.window" = "Window";
+"menu.window.close" = "Close";
+"menu.window.minimize" = "Minimize";
+
+/* New password fields */
+"password.new" = "Password";
+"password.confirm" = "Confirm password";
+"password.tooShort" = "Use at least %d characters.";
+"password.mismatch" = "The passwords do not match.";
+"password.strength" = "Password strength";
+"password.strength.weak" = "Weak";
+"password.strength.fair" = "Fair";
+"password.strength.good" = "Good";
+"password.strength.strong" = "Strong";
+
+/* Touch ID dialog. macOS puts the app name in front: "LatchFold is trying to ...". */
+"touchid.reason.unlock" = "unlock “%@”";
+"touchid.reason.settings" = "unlock the LatchFold settings";
+"touchid.reason.confirm" = "confirm a change to the LatchFold settings";
+
+/* Recovery codes */
+"codes.copy" = "Copy";
+"codes.save" = "Save as file…";
+"codes.print" = "Print…";
+"codes.stored" = "I have stored the recovery codes.";
+"codes.accessibility" = "Code %1$d: %2$@";
+"codes.documentTitle" = "LatchFold recovery codes for “%@”";
+"codes.documentNote" = "Each code unlocks the folder once if you forget the password. Keep this list somewhere safe, not next to the folder.";
+"codes.fileName" = "LatchFold recovery codes %@";
+
+/* Progress */
+"working.doNotClose" = "Keep the Mac awake until this is finished.";
+
+/* Lock wizard */
+"wizard.windowTitle" = "Lock with LatchFold";
+"wizard.title" = "Lock “%@”";
+"wizard.step" = "Step %d of 3";
+"wizard.notice.sync" = "This folder is in %@. Lock it only if you accept that the synced copies in the cloud and on other devices become an encrypted package that only LatchFold on a Mac can open. Files already uploaded in plain form may remain in the version history of the service.";
+"wizard.notice.folderAccess" = "This folder is in Documents or Desktop. macOS will ask once whether LatchFold may access it. Choose “Allow”.";
+"wizard.password.intro" = "Choose a password for this folder. You need it every time you unlock the folder.";
+"wizard.warning" = "LatchFold cannot show or reset your password. Without the password and without a recovery code, the contents of this folder are lost for good.";
+"wizard.savedInPasswordManager" = "I have saved this password in my password manager.";
+"wizard.allowTouchID" = "Allow Touch ID to unlock this folder on this Mac.";
+"wizard.codes.intro" = "These 8 recovery codes are shown only now. Each one unlocks the folder once if you forget the password.";
+"wizard.lockFolder" = "Lock folder";
+"wizard.working" = "Encrypting “%@”, copying and verifying every file…";
+"wizard.done.title" = "“%@” is locked.";
+"wizard.done.detail" = "Double-click it in Finder to unlock it. Change the password, create new recovery codes or remove the protection with a right-click on the folder.";
+"wizard.failed.title" = "“%@” was not locked.";
+
+/* Folder panel */
+"panel.windowTitle" = "LatchFold";
+"panel.title.open" = "Unlock “%@”";
+"panel.title.changePassword" = "Change password for “%@”";
+"panel.title.newRecoveryCodes" = "New recovery codes for “%@”";
+"panel.title.removeProtection" = "Remove protection from “%@”";
+"panel.touchID.unlock" = "Unlock with Touch ID";
+"panel.touchID.continue" = "Continue with Touch ID";
+"panel.orPassword" = "or enter the password";
+"panel.password" = "Password";
+"panel.recoveryCode" = "Recovery code";
+"panel.useRecoveryCode" = "Use recovery code";
+"panel.usePassword" = "Use password";
+"panel.unlock" = "Unlock";
+"panel.checking" = "Checking";
+"panel.removeProtection" = "Remove protection";
+"panel.removeProtection.intro" = "The folder becomes an ordinary folder again. Its files are copied back, verified and no longer encrypted.";
+"panel.wrongPassword.one" = "Wrong password. %d attempt left.";
+"panel.wrongPassword.other" = "Wrong password. %d attempts left.";
+"panel.wrongRecoveryCode.one" = "Wrong recovery code. %d attempt left.";
+"panel.wrongRecoveryCode.other" = "Wrong recovery code. %d attempts left.";
+"panel.invalidRecoveryCode" = "A recovery code has 12 characters in three groups, like XXXX-XXXX-XXXX.";
+"panel.blocked" = "%1$d wrong passwords. “%2$@” is blocked until %3$@.";
+"panel.touchIDFailed" = "Touch ID did not work. Enter the password.";
+"panel.newPassword.intro" = "Choose the new password. The recovery codes stay valid.";
+"panel.newPassword.save" = "Change password";
+"panel.codes.intro" = "These are the new recovery codes. The old ones no longer work.";
+"panel.working" = "Copying the files of “%@” back and verifying them…";
+"panel.finished.open" = "“%@” is unlocked.";
+"panel.finished.changePassword" = "The password is changed.";
+"panel.finished.newRecoveryCodes" = "The new recovery codes are active.";
+"panel.finished.removeProtection" = "“%@” is an ordinary folder again.";
+"panel.codeUsed.one" = "Code used. %d code left.";
+"panel.codeUsed.other" = "Code used. %d codes left.";
+"panel.destroyed.title" = "“%@” was destroyed.";
+"panel.destroyed.detail" = "Too many wrong passwords. The folder and its contents are deleted, as set under “Wrong password” in the LatchFold settings.";
+"panel.failed.title" = "That did not work.";
+
+/* Lock now from Finder */
+"lockNow.inUse.title" = "The folder cannot be locked yet.";
+"lockNow.inUse.text" = "Files in it are still open in: %@. Close them. LatchFold locks the folder as soon as nothing is open.";
+"lockNow.inUse.unknown" = "Something in it is still open. LatchFold locks the folder as soon as nothing is open.";
+
+/* Failures */
+"failure.inUse" = "Files in this folder are still open in another app. Close them and try again.";
+"failure.insufficientSpace" = "Not enough free space. Needed: %1$@, available: %2$@.";
+"failure.destinationExists" = "Something with the same name is already in the way at this location.";
+"failure.reservedName" = "The folder contains “%@” at the top level. macOS reserves this name on volumes. Rename or remove it first.";
+"failure.verificationFailed" = "The copy did not match the original. Nothing was deleted.";
+"failure.notAFolder" = "This is not an ordinary folder.";
+"failure.offline" = "The folder cannot be reached. Is its drive connected?";
+"failure.unexpected" = "Unexpected error: %@";
+
+/* Folder states */
+"state.locked" = "Locked";
+"state.unlocked" = "Unlocked";
+"state.blocked" = "Blocked";
+"state.offline" = "Offline";
+
+/* Configuration */
+"config.unreadable.title" = "LatchFold cannot read its settings.";
+"config.unreadable.text" = "The settings file is damaged or belongs to another Mac. Your locked folders are not affected: each one still opens with its password. LatchFold will quit now.";
+
+/* First run */
+"firstRun.windowTitle" = "Welcome to LatchFold";
+"firstRun.title" = "Set up LatchFold";
+"firstRun.subtitle" = "Lock folders with a password, right from Finder.";
+"firstRun.password.intro" = "Choose an app password. It protects the LatchFold settings, for example the rule for wrong passwords. It is separate from the passwords of your folders.";
+"firstRun.extension.intro" = "LatchFold works from the right-click menu in Finder. For that, macOS needs your permission for the LatchFold Finder extension.";
+"firstRun.extension.enabled" = "The Finder extension is enabled.";
+"firstRun.extension.disabled" = "The Finder extension is not enabled yet.";
+"firstRun.extension.howTo" = "In System Settings, open General > Login Items & Extensions, choose Finder (or File Providers) under Extensions and switch on LatchFold.";
+"firstRun.extension.open" = "Open System Settings…";
+"firstRun.loginItem.registered" = "LatchFold starts when you log in, so that folders lock automatically.";
+"firstRun.loginItem.failed" = "LatchFold could not add itself to the login items. Add it under System Settings > General > Login Items & Extensions.";
+"firstRun.later" = "Finish later";
+
+/* Settings */
+"settings.windowTitle" = "LatchFold Settings";
+"settings.gate.title" = "LatchFold settings are locked";
+"settings.gate.blocked" = "Too many wrong passwords. Blocked until %@.";
+"settings.appPassword" = "App password";
+"settings.section.folders" = "Locked folders";
+"settings.section.wrongPassword" = "Wrong password";
+"settings.section.autoLock" = "Auto-lock";
+"settings.section.security" = "Security";
+"settings.section.updates" = "Updates";
+
+"settings.folders.folder" = "Folder";
+"settings.folders.location" = "Location";
+"settings.folders.state" = "State";
+"settings.folders.size" = "Size";
+"settings.folders.reveal" = "Reveal in Finder";
+"settings.folders.forget" = "Forget";
+"settings.folders.blockedUntil" = "Blocked until %@";
+"settings.folders.empty" = "No locked folders yet.";
+"settings.folders.footer" = "To lock a folder, right-click it in Finder and choose “Lock with LatchFold…”. Lock now, Change password, New recovery codes and Remove protection are in the same right-click menu of the folder.";
+
+"settings.lockout.preset" = "Rule";
+"settings.lockout.preset.standard" = "Standard";
+"settings.lockout.preset.escalating" = "Escalating";
+"settings.lockout.preset.custom" = "Custom";
+"settings.lockout.stage.first" = "After";
+"settings.lockout.stage.next" = "Then after";
+"settings.lockout.stage.middle" = "wrong passwords, block for";
+"settings.lockout.stage.end" = "minutes";
+"settings.lockout.stage.attemptsLabel" = "Wrong passwords in stage %d";
+"settings.lockout.stage.minutesLabel" = "Minutes blocked in stage %d";
+"settings.lockout.stage.remove" = "Remove stage %d";
+"settings.lockout.addStage" = "+ Add stage";
+"settings.lockout.explanation" = "The rule applies to every folder and to the app password. The last stage repeats. A correct password resets the count.";
+
+"settings.destroy.before" = "Destroy the folder after";
+"settings.destroy.after" = "wrong passwords in total";
+"settings.destroy.thresholdLabel" = "Wrong passwords until the folder is destroyed";
+"settings.destroy.note" = "This cannot be undone. The folder and everything in it are deleted for good, also for you. There is no way to recover it.";
+"settings.destroy.confirm.title" = "Enable destroying folders?";
+"settings.destroy.confirm.text" = "After that many wrong passwords, LatchFold deletes the folder for good. Enter the app password to enable this.";
+"settings.destroy.confirm.enable" = "Enable";
+
+"settings.autoLock.sleep" = "When the Mac sleeps or the screen is locked (always on)";
+"settings.autoLock.restart" = "On restart, shutdown and logout (always on)";
+"settings.autoLock.idle.before" = "After the folder is no longer in use for";
+"settings.autoLock.idle.after" = "minutes";
+"settings.autoLock.idle.minutesLabel" = "Minutes without use";
+"settings.autoLock.explanation" = "A folder counts as no longer in use when both are true: no Finder window shows it, and no app has a file from it open. A folder with open files is never locked by force. LatchFold tries again until the files are closed.";
+
+"settings.security.requirePassword" = "Require the app password to open these settings";
+"settings.security.touchID" = "Allow Touch ID for these settings";
+"settings.security.touchID.note" = "Folders use Touch ID if you allowed it when locking them. The password always works too.";
+"settings.security.touchID.unavailable" = "Touch ID is not available on this Mac.";
+"settings.security.changePassword" = "Change app password…";
+"settings.security.changePassword.title" = "Change app password";
+"settings.security.currentPassword" = "Current app password";
+
+"settings.updates.daily" = "Check for updates automatically every day";
+"settings.updates.checkNow" = "Check now";
+"settings.updates.note" = "Updates arrive in a later version.";
+"settings.updates.version" = "Installed version: %@";

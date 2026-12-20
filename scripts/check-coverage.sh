@@ -4,17 +4,24 @@
 # Runs the test suite with coverage and fails unless
 #   - every test passes,
 #   - no disk image of the engine tests is left attached,
-#   - every directory under Sources/ is a target listed below,
-#   - per target: function coverage is 100 % and line coverage is at least 95 %.
+#   - every directory under Sources/ is either a gated target or an excluded one listed below,
+#   - per gated target: function coverage is 100 % and line coverage is at least 95 %.
 #
-# There is no allowlist: every function runs in automation. The one thing that cannot,
-# unwrapping with a Touch ID bound key, is a CryptoKit call and no function of this package
-# (see scripts/owner-test-touchid.sh).
+# All logic lives in the gated library targets. Excluded are only the two executables, which
+# hold windows and system glue and cannot run inside a test process; each has its reason next
+# to its name. What they do is covered by scripts/e2e-check.sh and scripts/owner-test-app.sh.
+# The one library step that cannot run in automation, unwrapping with a Touch ID bound key,
+# is a CryptoKit call and no function of this package (see scripts/owner-test-touchid.sh).
 #
 # Usage: scripts/check-coverage.sh
 set -euo pipefail
 
-readonly TARGETS=(LatchFoldCore LatchFoldCrypto LatchFoldEngine)
+readonly TARGETS=(LatchFoldCore LatchFoldCrypto LatchFoldEngine LatchFoldBridge LatchFoldAppKit)
+# Not gated, one reason each.
+readonly EXCLUDED=(
+    "LatchFold:app entry, AppKit windows and SwiftUI views; needs a window server and user input"
+    "LatchFoldFinder:FIFinderSync subclass; only Finder can load and call it"
+)
 readonly MIN_FUNCTION_PERCENT=100
 readonly MIN_LINE_PERCENT=95
 # Name prefix of the temporary folders the engine tests mount their images in.
@@ -24,10 +31,15 @@ cd "$(dirname "$0")/.."
 
 command -v jq >/dev/null || { echo "error: jq is required" >&2; exit 2; }
 
-# A target that is missing from TARGETS would escape the gate without anyone noticing.
+# A target that is missing from both lists would escape the gate without anyone noticing.
+excluded_names=" "
+for entry in "${EXCLUDED[@]}"; do
+    excluded_names+="${entry%%:*} "
+done
 for directory in Sources/*/; do
     name="$(basename "$directory")"
-    [[ " ${TARGETS[*]} " == *" $name "* ]] || { echo "error: Sources/$name is not covered by this gate" >&2; exit 2; }
+    [[ " ${TARGETS[*]} " == *" $name "* || "$excluded_names" == *" $name "* ]] \
+        || { echo "error: Sources/$name is neither gated nor excluded with a reason" >&2; exit 2; }
 done
 
 # A failing test makes swift test exit non-zero, and set -e stops the script right here.
@@ -100,6 +112,11 @@ check_target() {
 status=0
 for target in "${TARGETS[@]}"; do
     check_target "$target" || status=1
+done
+echo
+echo "Excluded from the gate:"
+for entry in "${EXCLUDED[@]}"; do
+    printf '  %-18s %s\n' "${entry%%:*}" "${entry#*:}"
 done
 echo
 exit "$status"

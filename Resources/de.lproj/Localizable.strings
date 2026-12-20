@@ -1,0 +1,208 @@
+/* LatchFold App, Deutsch (Schweizer Rechtschreibung). */
+
+/* Allgemeine Schaltflächen */
+"button.back" = "Zurück";
+"button.cancel" = "Abbrechen";
+"button.continue" = "Weiter";
+"button.done" = "Fertig";
+
+/* Hauptmenü, sichtbar solange ein Fenster offen ist */
+"menu.app.about" = "Über LatchFold";
+"menu.app.hide" = "LatchFold ausblenden";
+"menu.app.quit" = "LatchFold beenden";
+"menu.edit" = "Bearbeiten";
+"menu.edit.undo" = "Widerrufen";
+"menu.edit.redo" = "Wiederholen";
+"menu.edit.cut" = "Ausschneiden";
+"menu.edit.copy" = "Kopieren";
+"menu.edit.paste" = "Einsetzen";
+"menu.edit.selectAll" = "Alles auswählen";
+"menu.window" = "Fenster";
+"menu.window.close" = "Schliessen";
+"menu.window.minimize" = "Im Dock ablegen";
+
+/* Felder für ein neues Passwort */
+"password.new" = "Passwort";
+"password.confirm" = "Passwort wiederholen";
+"password.tooShort" = "Mindestens %d Zeichen verwenden.";
+"password.mismatch" = "Die Passwörter stimmen nicht überein.";
+"password.strength" = "Passwortstärke";
+"password.strength.weak" = "Schwach";
+"password.strength.fair" = "Mässig";
+"password.strength.good" = "Gut";
+"password.strength.strong" = "Stark";
+
+/* Touch-ID-Dialog. macOS stellt den Namen der App voran: «LatchFold versucht, ...». */
+"touchid.reason.unlock" = "«%@» zu entsperren";
+"touchid.reason.settings" = "die Einstellungen von LatchFold zu entsperren";
+"touchid.reason.confirm" = "eine Änderung an den Einstellungen von LatchFold zu bestätigen";
+
+/* Wiederherstellungscodes */
+"codes.copy" = "Kopieren";
+"codes.save" = "Als Datei sichern…";
+"codes.print" = "Drucken…";
+"codes.stored" = "Ich habe die Wiederherstellungscodes aufbewahrt.";
+"codes.accessibility" = "Code %1$d: %2$@";
+"codes.documentTitle" = "LatchFold-Wiederherstellungscodes für «%@»";
+"codes.documentNote" = "Jeder Code entsperrt den Ordner ein Mal, falls das Passwort vergessen geht. Diese Liste an einem sicheren Ort aufbewahren, nicht neben dem Ordner.";
+"codes.fileName" = "LatchFold-Wiederherstellungscodes %@";
+
+/* Fortschritt */
+"working.doNotClose" = "Den Mac wach lassen, bis der Vorgang abgeschlossen ist.";
+
+/* Assistent zum Sperren */
+"wizard.windowTitle" = "Mit LatchFold sperren";
+"wizard.title" = "«%@» sperren";
+"wizard.step" = "Schritt %d von 3";
+"wizard.notice.sync" = "Dieser Ordner liegt in %@. Sperre ihn nur, wenn es in Ordnung ist, dass die abgeglichenen Kopien in der Cloud und auf anderen Geräten zu einem verschlüsselten Paket werden, das nur LatchFold auf einem Mac öffnen kann. Bereits unverschlüsselt hochgeladene Dateien können im Versionsverlauf des Dienstes bleiben.";
+"wizard.notice.folderAccess" = "Dieser Ordner liegt in Dokumente oder auf dem Schreibtisch. macOS fragt ein Mal, ob LatchFold darauf zugreifen darf. Wähle «Erlauben».";
+"wizard.password.intro" = "Wähle ein Passwort für diesen Ordner. Du brauchst es bei jedem Entsperren.";
+"wizard.warning" = "LatchFold kann dein Passwort weder anzeigen noch zurücksetzen. Ohne Passwort und ohne Wiederherstellungscode ist der Inhalt dieses Ordners endgültig verloren.";
+"wizard.savedInPasswordManager" = "Ich habe dieses Passwort in meinem Passwortmanager gesichert.";
+"wizard.allowTouchID" = "Touch ID darf diesen Ordner auf diesem Mac entsperren.";
+"wizard.codes.intro" = "Diese 8 Wiederherstellungscodes werden nur jetzt angezeigt. Jeder entsperrt den Ordner ein Mal, falls das Passwort vergessen geht.";
+"wizard.lockFolder" = "Ordner sperren";
+"wizard.working" = "«%@» wird verschlüsselt, jede Datei wird kopiert und geprüft…";
+"wizard.done.title" = "«%@» ist gesperrt.";
+"wizard.done.detail" = "Ein Doppelklick im Finder entsperrt den Ordner. Passwort ändern, neue Wiederherstellungscodes und Schutz entfernen stehen im Rechtsklick-Menü des Ordners.";
+"wizard.failed.title" = "«%@» wurde nicht gesperrt.";
+
+/* Panel eines Ordners */
+"panel.windowTitle" = "LatchFold";
+"panel.title.open" = "«%@» entsperren";
+"panel.title.changePassword" = "Passwort für «%@» ändern";
+"panel.title.newRecoveryCodes" = "Neue Wiederherstellungscodes für «%@»";
+"panel.title.removeProtection" = "Schutz von «%@» entfernen";
+"panel.touchID.unlock" = "Mit Touch ID entsperren";
+"panel.touchID.continue" = "Mit Touch ID fortfahren";
+"panel.orPassword" = "oder das Passwort eingeben";
+"panel.password" = "Passwort";
+"panel.recoveryCode" = "Wiederherstellungscode";
+"panel.useRecoveryCode" = "Wiederherstellungscode verwenden";
+"panel.usePassword" = "Passwort verwenden";
+"panel.unlock" = "Entsperren";
+"panel.checking" = "Wird geprüft";
+"panel.removeProtection" = "Schutz entfernen";
+"panel.removeProtection.intro" = "Der Ordner wird wieder ein gewöhnlicher Ordner. Seine Dateien werden zurückkopiert, geprüft und sind danach nicht mehr verschlüsselt.";
+"panel.wrongPassword.one" = "Falsches Passwort. Noch %d Versuch.";
+"panel.wrongPassword.other" = "Falsches Passwort. Noch %d Versuche.";
+"panel.wrongRecoveryCode.one" = "Falscher Wiederherstellungscode. Noch %d Versuch.";
+"panel.wrongRecoveryCode.other" = "Falscher Wiederherstellungscode. Noch %d Versuche.";
+"panel.invalidRecoveryCode" = "Ein Wiederherstellungscode hat 12 Zeichen in drei Gruppen, etwa XXXX-XXXX-XXXX.";
+"panel.blocked" = "%1$d falsche Passwörter. «%2$@» ist bis %3$@ blockiert.";
+"panel.touchIDFailed" = "Touch ID hat nicht funktioniert. Gib das Passwort ein.";
+"panel.newPassword.intro" = "Wähle das neue Passwort. Die Wiederherstellungscodes bleiben gültig.";
+"panel.newPassword.save" = "Passwort ändern";
+"panel.codes.intro" = "Das sind die neuen Wiederherstellungscodes. Die alten gelten nicht mehr.";
+"panel.working" = "Die Dateien von «%@» werden zurückkopiert und geprüft…";
+"panel.finished.open" = "«%@» ist entsperrt.";
+"panel.finished.changePassword" = "Das Passwort ist geändert.";
+"panel.finished.newRecoveryCodes" = "Die neuen Wiederherstellungscodes gelten ab jetzt.";
+"panel.finished.removeProtection" = "«%@» ist wieder ein gewöhnlicher Ordner.";
+"panel.codeUsed.one" = "Code verbraucht. Noch %d Code übrig.";
+"panel.codeUsed.other" = "Code verbraucht. Noch %d Codes übrig.";
+"panel.destroyed.title" = "«%@» wurde vernichtet.";
+"panel.destroyed.detail" = "Zu viele falsche Passwörter. Der Ordner und sein Inhalt sind gelöscht, wie unter «Falsches Passwort» in den Einstellungen von LatchFold festgelegt.";
+"panel.failed.title" = "Das hat nicht funktioniert.";
+
+/* Jetzt sperren aus dem Finder */
+"lockNow.inUse.title" = "Der Ordner kann noch nicht gesperrt werden.";
+"lockNow.inUse.text" = "Dateien daraus sind noch offen in: %@. Schliesse sie. LatchFold sperrt den Ordner, sobald nichts mehr offen ist.";
+"lockNow.inUse.unknown" = "Etwas daraus ist noch offen. LatchFold sperrt den Ordner, sobald nichts mehr offen ist.";
+
+/* Fehler */
+"failure.inUse" = "Dateien aus diesem Ordner sind noch in einer anderen App offen. Schliesse sie und versuche es erneut.";
+"failure.insufficientSpace" = "Zu wenig freier Speicher. Benötigt: %1$@, verfügbar: %2$@.";
+"failure.destinationExists" = "An diesem Ort ist schon etwas mit demselben Namen im Weg.";
+"failure.reservedName" = "Der Ordner enthält auf der obersten Ebene «%@». macOS reserviert diesen Namen auf Volumes. Benenne den Eintrag zuerst um oder entferne ihn.";
+"failure.verificationFailed" = "Die Kopie stimmte nicht mit dem Original überein. Es wurde nichts gelöscht.";
+"failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
+"failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";
+"failure.unexpected" = "Unerwarteter Fehler: %@";
+
+/* Zustände eines Ordners */
+"state.locked" = "Gesperrt";
+"state.unlocked" = "Entsperrt";
+"state.blocked" = "Blockiert";
+"state.offline" = "Offline";
+
+/* Konfiguration */
+"config.unreadable.title" = "LatchFold kann seine Einstellungen nicht lesen.";
+"config.unreadable.text" = "Die Einstellungsdatei ist beschädigt oder gehört zu einem anderen Mac. Deine gesperrten Ordner sind davon nicht betroffen: jeder öffnet sich weiterhin mit seinem Passwort. LatchFold wird jetzt beendet.";
+
+/* Erster Start */
+"firstRun.windowTitle" = "Willkommen bei LatchFold";
+"firstRun.title" = "LatchFold einrichten";
+"firstRun.subtitle" = "Ordner mit einem Passwort sperren, direkt im Finder.";
+"firstRun.password.intro" = "Wähle ein App-Passwort. Es schützt die Einstellungen von LatchFold, etwa die Regel für falsche Passwörter. Es ist unabhängig von den Passwörtern deiner Ordner.";
+"firstRun.extension.intro" = "LatchFold wird über das Rechtsklick-Menü im Finder bedient. Dafür braucht macOS deine Erlaubnis für die Finder-Erweiterung von LatchFold.";
+"firstRun.extension.enabled" = "Die Finder-Erweiterung ist eingeschaltet.";
+"firstRun.extension.disabled" = "Die Finder-Erweiterung ist noch nicht eingeschaltet.";
+"firstRun.extension.howTo" = "In den Systemeinstellungen Allgemein > Anmeldeobjekte & Erweiterungen öffnen, unter Erweiterungen Finder (oder Dateianbieter) wählen und LatchFold einschalten.";
+"firstRun.extension.open" = "Systemeinstellungen öffnen…";
+"firstRun.loginItem.registered" = "LatchFold startet bei der Anmeldung, damit Ordner automatisch gesperrt werden.";
+"firstRun.loginItem.failed" = "LatchFold konnte sich nicht zu den Anmeldeobjekten hinzufügen. Füge es unter Systemeinstellungen > Allgemein > Anmeldeobjekte & Erweiterungen hinzu.";
+"firstRun.later" = "Später abschliessen";
+
+/* Einstellungen */
+"settings.windowTitle" = "LatchFold-Einstellungen";
+"settings.gate.title" = "Die Einstellungen von LatchFold sind gesperrt";
+"settings.gate.blocked" = "Zu viele falsche Passwörter. Blockiert bis %@.";
+"settings.appPassword" = "App-Passwort";
+"settings.section.folders" = "Gesperrte Ordner";
+"settings.section.wrongPassword" = "Falsches Passwort";
+"settings.section.autoLock" = "Automatische Sperre";
+"settings.section.security" = "Sicherheit";
+"settings.section.updates" = "Updates";
+
+"settings.folders.folder" = "Ordner";
+"settings.folders.location" = "Ort";
+"settings.folders.state" = "Zustand";
+"settings.folders.size" = "Grösse";
+"settings.folders.reveal" = "Im Finder zeigen";
+"settings.folders.forget" = "Vergessen";
+"settings.folders.blockedUntil" = "Blockiert bis %@";
+"settings.folders.empty" = "Noch keine gesperrten Ordner.";
+"settings.folders.footer" = "Um einen Ordner zu sperren, klicke ihn im Finder mit der rechten Maustaste an und wähle «Mit LatchFold sperren…». Jetzt sperren, Passwort ändern, Neue Wiederherstellungscodes und Schutz entfernen stehen im selben Rechtsklick-Menü des Ordners.";
+
+"settings.lockout.preset" = "Regel";
+"settings.lockout.preset.standard" = "Standard";
+"settings.lockout.preset.escalating" = "Eskalierend";
+"settings.lockout.preset.custom" = "Eigene";
+"settings.lockout.stage.first" = "Nach";
+"settings.lockout.stage.next" = "Danach nach";
+"settings.lockout.stage.middle" = "Fehlversuchen blockieren für";
+"settings.lockout.stage.end" = "Minuten";
+"settings.lockout.stage.attemptsLabel" = "Falsche Passwörter in Stufe %d";
+"settings.lockout.stage.minutesLabel" = "Minuten blockiert in Stufe %d";
+"settings.lockout.stage.remove" = "Stufe %d entfernen";
+"settings.lockout.addStage" = "+ Stufe hinzufügen";
+"settings.lockout.explanation" = "Die Regel gilt für jeden Ordner und für das App-Passwort. Die letzte Stufe wiederholt sich. Ein richtiges Passwort setzt die Zählung zurück.";
+
+"settings.destroy.before" = "Ordner vernichten nach insgesamt";
+"settings.destroy.after" = "falschen Passwörtern";
+"settings.destroy.thresholdLabel" = "Falsche Passwörter, bis der Ordner vernichtet wird";
+"settings.destroy.note" = "Das lässt sich nicht rückgängig machen. Der Ordner und alles darin werden endgültig gelöscht, auch für dich. Eine Wiederherstellung gibt es nicht.";
+"settings.destroy.confirm.title" = "Vernichten von Ordnern einschalten?";
+"settings.destroy.confirm.text" = "Nach so vielen falschen Passwörtern löscht LatchFold den Ordner endgültig. Gib das App-Passwort ein, um das einzuschalten.";
+"settings.destroy.confirm.enable" = "Einschalten";
+
+"settings.autoLock.sleep" = "Wenn der Mac in den Ruhezustand geht oder der Bildschirm gesperrt wird (immer ein)";
+"settings.autoLock.restart" = "Bei Neustart, Ausschalten und Abmelden (immer ein)";
+"settings.autoLock.idle.before" = "Wenn der Ordner nicht mehr in Benutzung ist, nach";
+"settings.autoLock.idle.after" = "Minuten";
+"settings.autoLock.idle.minutesLabel" = "Minuten ohne Benutzung";
+"settings.autoLock.explanation" = "Ein Ordner gilt als nicht mehr in Benutzung, wenn beides zutrifft: Kein Finder-Fenster zeigt ihn, und keine App hat eine Datei daraus offen. Ein Ordner mit offenen Dateien wird nie mit Gewalt gesperrt. LatchFold versucht es erneut, bis die Dateien geschlossen sind.";
+
+"settings.security.requirePassword" = "App-Passwort verlangen, um diese Einstellungen zu öffnen";
+"settings.security.touchID" = "Touch ID für diese Einstellungen erlauben";
+"settings.security.touchID.note" = "Ordner nutzen Touch ID, wenn du es beim Sperren erlaubt hast. Das Passwort funktioniert immer auch.";
+"settings.security.touchID.unavailable" = "Touch ID ist auf diesem Mac nicht verfügbar.";
+"settings.security.changePassword" = "App-Passwort ändern…";
+"settings.security.changePassword.title" = "App-Passwort ändern";
+"settings.security.currentPassword" = "Aktuelles App-Passwort";
+
+"settings.updates.daily" = "Täglich automatisch nach Updates suchen";
+"settings.updates.checkNow" = "Jetzt suchen";
+"settings.updates.note" = "Updates kommen in einer späteren Version.";
+"settings.updates.version" = "Installierte Version: %@";

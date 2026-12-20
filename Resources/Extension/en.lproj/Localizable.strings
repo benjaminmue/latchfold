@@ -1,0 +1,7 @@
+/* Finder context menu and badge of the LatchFold Finder extension. */
+"menu.lock" = "Lock with LatchFold…";
+"menu.lock-now" = "Lock now";
+"menu.change-password" = "Change password…";
+"menu.new-recovery-codes" = "New recovery codes…";
+"menu.remove-protection" = "Remove protection…";
+"badge.unlocked" = "Unlocked";

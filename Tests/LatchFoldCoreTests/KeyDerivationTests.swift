@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import LatchFoldTestSupport
 import Testing
 @testable import LatchFoldCore
 

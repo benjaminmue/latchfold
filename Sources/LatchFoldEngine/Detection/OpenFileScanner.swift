@@ -6,6 +6,10 @@ public struct OpenFilesReport: Equatable, Sendable {
     /// Namen der Prozesse, sortiert und ohne Doppelte.
     public let processNames: [String]
 
+    public init(processNames: [String]) {
+        self.processNames = processNames
+    }
+
     /// Der Wert für `AutoLockEvent.openFilesChecked`.
     public var hasOpenFiles: Bool {
         !processNames.isEmpty

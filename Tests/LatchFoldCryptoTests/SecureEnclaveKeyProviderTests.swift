@@ -52,6 +52,17 @@ struct DeviceOnlySecureEnclaveKeyTests {
         #expect(once.dataRepresentation == blob)
     }
 
+    /// Mit einem Text für den Dialog lädt derselbe Schlüssel. Ohne Biometrie fragt niemand.
+    @Test func loadsWithALocalizedReason() throws {
+        let blob = try keys.createKey()
+        let withReason = SecureEnclaveKeyProvider(protection: .deviceOnly, localizedReason: "unlock a test folder")
+        #expect(withReason.localizedReason == "unlock a test folder")
+        #expect(keys.localizedReason == nil)
+        let software = P256.KeyAgreement.PrivateKey()
+        #expect(try withReason.loadKey(blob: blob).sharedSecretFromKeyAgreement(with: software.publicKey)
+            == keys.loadKey(blob: blob).sharedSecretFromKeyAgreement(with: software.publicKey))
+    }
+
     @Test func rejectsForeignBlob() {
         #expect(throws: (any Error).self) { try keys.loadKey(blob: Data(repeating: 1, count: 64)) }
         #expect(throws: (any Error).self) { try keys.loadKey(blob: Data()) }

@@ -1,0 +1,46 @@
+import Foundation
+import LatchFoldCore
+import LatchFoldEngine
+
+/// Warum ein Vorgang gescheitert ist, in der Form, die die Oberfläche in einen Satz übersetzt.
+public enum FailureReason: Equatable, Sendable {
+    /// Ein Programm hält noch etwas im Ordner offen.
+    case inUse
+    case insufficientSpace(requiredBytes: Int64, availableBytes: Int64)
+    /// Am Ort des Pakets oder des Ordners liegt schon etwas.
+    case destinationExists
+    /// Im Ordner liegt ein Eintrag mit einem Namen, den macOS auf jedem Volume selbst verwendet.
+    case reservedName(String)
+    case verificationFailed
+    case notAFolder
+    case passwordTooShort(minimum: Int)
+    case passwordMismatch
+    /// Das Paket ist nicht erreichbar.
+    case offline
+    case other(String)
+
+    public init(_ error: any Error) {
+        switch error {
+        case DiskImageError.inUse:
+            self = .inUse
+        case VaultError.insufficientSpace(let required, let available):
+            self = .insufficientSpace(requiredBytes: required, availableBytes: available)
+        case VaultError.destinationExists, VaultError.mountpointOccupied:
+            self = .destinationExists
+        case VaultError.reservedName(let name):
+            self = .reservedName(name)
+        case VaultError.verificationFailed:
+            self = .verificationFailed
+        case VaultError.notAFolder:
+            self = .notAFolder
+        case PasswordPolicyError.tooShort(let minimum):
+            self = .passwordTooShort(minimum: minimum)
+        case PasswordPolicyError.mismatch:
+            self = .passwordMismatch
+        case FolderServiceError.folderOffline:
+            self = .offline
+        default:
+            self = .other(String(describing: error))
+        }
+    }
+}

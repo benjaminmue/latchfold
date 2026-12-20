@@ -7,11 +7,13 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
     public var registry = FolderRegistry()
     /// Fehlt, solange kein App-Passwort gesetzt ist.
     public var appPassword: AppPasswordVerifier?
+    /// Zähler der Fehlversuche am App-Passwort. Dieselben Stufen wie bei Ordnern, ohne Vernichten.
+    public var appPasswordLockout = LockoutState()
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case settings, registry, appPassword
+        case settings, registry, appPassword, appPasswordLockout
     }
 
     public init(from decoder: Decoder) throws {
@@ -19,6 +21,8 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
         registry = try container.decodeIfPresent(FolderRegistry.self, forKey: .registry) ?? FolderRegistry()
         appPassword = try container.decodeIfPresent(AppPasswordVerifier.self, forKey: .appPassword)
+        appPasswordLockout = try container.decodeIfPresent(LockoutState.self, forKey: .appPasswordLockout)
+            ?? LockoutState()
     }
 }
 

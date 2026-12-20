@@ -12,21 +12,21 @@ LatchFold does one thing. It is free, open source and MIT licensed.
 
 ## Features
 
-- **Finder integration.** Right-click a folder and choose "Lock with LatchFold...". Locked folders show a lock badge in Finder.
+- **Finder integration.** Right-click a folder and choose "Lock with LatchFold...". A locked folder appears as one item with a locked-folder icon, an unlocked one carries a green badge. Lock now, Change password, New recovery codes and Remove protection are in the same right-click menu.
 - **Unlock in place.** Opening a locked folder shows a small unlock panel. After Touch ID or the password, it opens as a regular Finder folder, not in a separate window or mounted volume.
 - **Touch ID.** Optional, enabled per folder. Backed by the Secure Enclave.
 - **Recovery codes.** Each folder gets 8 one-time recovery codes when it is locked.
-- **Wrong-password policy.** Every failed attempt shows how many tries are left. Lockouts escalate and are configurable (default: 5 tries, then 1 hour; the next 5, then 2 hours; and so on). Optionally the folder is destroyed after N total failures. This is irreversible and off by default.
+- **Wrong-password policy.** Every failed attempt shows how many tries are left. The lockout is configurable: Standard (5 tries, then 1 hour), Escalating (5 tries, then 1 hour; the next 5, then 2 hours; then every 3, 24 hours) or your own stages. Optionally the folder is destroyed after N total failures. This is irreversible and off by default.
 - **Auto-lock.** Always on sleep, screen lock, restart and logout. Additionally after a configurable number of minutes once the folder is no longer in use, meaning no Finder window shows it and no app has a file in it open. Reopening the folder resets the timer.
 - **Protected settings.** The settings window requires the app password or Touch ID. It lists all locked folders and holds the wrong-password policy, auto-lock, security and update options.
-- **Updates.** Self-update via Sparkle from GitHub Releases, with an EdDSA-signed appcast.
+- **Updates (planned).** Self-update via Sparkle from GitHub Releases, with an EdDSA-signed appcast. Not part of the app yet.
 
 ## How it works
 
 1. Right-click a folder in Finder and choose "Lock with LatchFold...".
 2. Set a password of at least 12 characters and confirm that you saved it in a password manager. Optionally allow Touch ID for this folder.
 3. Store the 8 one-time recovery codes somewhere safe.
-4. The folder is encrypted and shows a lock badge. Open it to unlock with Touch ID or the password.
+4. The folder is encrypted and shows the locked-folder icon. Double-click it to unlock with Touch ID or the password.
 
 ## Security model
 
@@ -37,6 +37,7 @@ LatchFold does one thing. It is free, open source and MIT licensed.
 - Locking is crash-safe: the original folder is removed only after every file in the encrypted copy has been verified by count, size and SHA-256. An interrupted operation is rolled back or completed on the next start.
 - The password is never stored, neither in plain text nor in any form that can be decrypted from the app's configuration.
 - Contents are encrypted at rest. Access through Terminal or any other tool only sees ciphertext while the folder is locked.
+- The Finder extension decides nothing. A click in its menu becomes a `latchfold://` link to the app. The app treats every such link as untrusted, because any website or program can open one: the path must be absolute and free of `..`, and it must be an existing plain folder (for locking) or a folder LatchFold knows (for everything else). A link never changes anything by itself. Changing the password, new recovery codes and removing the protection always ask for the password or Touch ID in LatchFold's own window first. Links that fail the checks are dropped without any dialog.
 
 ## Limits
 
@@ -62,26 +63,54 @@ There is nothing to download yet. Once the first release is published on the [Re
 
 ## Build
 
-The project is a Swift package (Swift 6, macOS 14+, no Xcode project). Xcode must be installed for the test toolchain.
-
-So far the repository contains three libraries without UI. The app and the Finder extension follow.
+The project is a Swift package (Swift 6, macOS 14+, no Xcode project). Xcode must be installed for the toolchain.
 
 | Target | Contents | Dependencies |
 |---|---|---|
 | `LatchFoldCore` | Key slots and the vault header, recovery codes, key wrapping for hardware keys, password policy, wrong-password policy, auto-lock state machine, folder registry, encrypted configuration and its file storage | none |
 | `LatchFoldCrypto` | Argon2id key derivation and the Secure Enclave key provider | [swift-sodium](https://github.com/jedisct1/swift-sodium) 0.12.0 (pinned exactly) |
-| `LatchFoldEngine` | Disk image tools (`diskutil image`, with `hdiutil` as fallback), lock, unlock, relock and remove protection with a crash-safe journal, detection of sync folders and of open files | none |
+| `LatchFoldEngine` | Disk image tools (`diskutil image`, with `hdiutil` as fallback), lock, unlock, relock, remove protection and destroy with a crash-safe journal, detection of sync folders and of open files | none |
+| `LatchFoldBridge` | What the app and the Finder extension say to each other: the `latchfold://` links, the visibility messages, the list of unlocked folders, and which menu entries a Finder item gets | none |
+| `LatchFoldAppKit` | All app logic without windows: the folder service (lock, authenticate, unlock, auto-lock, settings, app password), the checks on incoming links, and the state of the lock wizard, the folder panel, the settings window and the first run | the four above |
+| `LatchFold` | The app: entry point, AppKit windows, SwiftUI views, system notifications | `LatchFoldAppKit` |
+| `LatchFoldFinder` | The Finder Sync extension: context menu, badge, visibility events | `LatchFoldBridge` |
 
 ```sh
-swift build                    # build the libraries
-swift test                     # run the tests
-scripts/check-coverage.sh      # tests plus coverage gate
-scripts/owner-test-touchid.sh  # manual: unlock with a real fingerprint
+swift build                     # build everything
+swift test                      # run the tests
+scripts/check-coverage.sh       # tests plus coverage gate
+scripts/build-app.sh            # gate, release build, dist/LatchFold.app
+scripts/e2e-check.sh            # drive the built debug app end to end in a temporary folder
+scripts/install-local.sh        # copy the app to ~/Applications and register it
+scripts/uninstall-local.sh      # remove it again
+scripts/owner-test-app.sh       # manual: guided test of the app and the Finder menu
+scripts/owner-test-touchid.sh   # manual: unlock with a real fingerprint
 ```
+
+### Tests and the coverage gate
 
 The engine tests create small encrypted disk images in the system's temporary directory, mount them there and detach them again. They never touch other folders. The test that unwraps a key with Touch ID needs a finger on the sensor; it is disabled in normal runs and started by `scripts/owner-test-touchid.sh`.
 
-`scripts/check-coverage.sh` is the release gate. It fails if any test fails, if a test leaves a disk image attached, or if any of the three targets has function coverage below 100 % or line coverage below 95 %. The app build script (`scripts/build-app.sh`, not written yet) will call it as its first step, so an untested function stops the build.
+`scripts/check-coverage.sh` is the release gate. It fails if any test fails, if a test leaves a disk image attached, or if any of the five library targets has function coverage below 100 % or line coverage below 95 %. The two executables are excluded, each with its reason in the script: they hold windows and system glue only and cannot run inside a test process.
+
+### The app bundle
+
+`scripts/build-app.sh` runs the gate first and stops if it fails. Then it builds in release configuration and assembles `dist/LatchFold.app` with `Contents/PlugIns/LatchFoldFinder.appex` inside: Info.plists, English and German texts, and the icons rendered from the SVG files in `Resources/`. Both bundles are ad-hoc signed with the hardened runtime, the extension first and with the App Sandbox entitlement that macOS requires for it.
+
+`scripts/build-app.sh --debug` writes `dist/debug/LatchFold.app` instead. Only this debug build contains a test hook (`LatchFold --e2e ...`), which `scripts/e2e-check.sh` uses to lock, unlock, relock and unprotect a test folder with the real service. The hook refuses to run without its own storage folder and is compiled out of release builds; the build script checks the release binary for it.
+
+`scripts/e2e-check.sh` also starts the debug app through a `latchfold://` link, sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens when started like a user), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
+
+### Install locally
+
+```sh
+scripts/build-app.sh
+scripts/install-local.sh
+```
+
+The app goes to `~/Applications`, without administrator rights. Enable the Finder extension under System Settings > General > Login Items & Extensions, or with `pluginkit -e use -i ch.bebamu.latchfold.finder`. LatchFold has no Dock icon and no menu bar item: it runs in the background, shows a window only when needed, and opens its settings when you start it from `~/Applications`.
+
+`scripts/uninstall-local.sh` quits the app, removes the login item, disables the extension and deletes the app. It never touches locked folders or the settings in `~/Library/Application Support/LatchFold`.
 
 ## License
 

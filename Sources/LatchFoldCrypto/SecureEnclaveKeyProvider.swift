@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import LatchFoldCore
+import LocalAuthentication
 import Security
 
 extension SecureEnclave.P256.KeyAgreement.PrivateKey: KeyAgreementPrivateKey {}
@@ -37,9 +38,12 @@ public struct SecureEnclaveKeyProvider: KeyAgreementKeyProvider {
     }
 
     public let protection: Protection
+    /// Text im Touch-ID-Dialog hinter "LatchFold möchte". Ohne ihn zeigt macOS seinen eigenen.
+    public let localizedReason: String?
 
-    public init(protection: Protection) {
+    public init(protection: Protection, localizedReason: String? = nil) {
         self.protection = protection
+        self.localizedReason = localizedReason
     }
 
     /// Das Erzeugen verlangt auch bei `currentBiometry` keinen Fingerabdruck, erst die Nutzung.
@@ -54,6 +58,11 @@ public struct SecureEnclaveKeyProvider: KeyAgreementKeyProvider {
 
     /// Das Laden verlangt ebenfalls keinen Fingerabdruck.
     public func loadKey(blob: Data) throws -> SecureEnclave.P256.KeyAgreement.PrivateKey {
-        try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: blob)
+        guard let localizedReason else {
+            return try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: blob)
+        }
+        let context = LAContext()
+        context.localizedReason = localizedReason
+        return try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: blob, authenticationContext: context)
     }
 }

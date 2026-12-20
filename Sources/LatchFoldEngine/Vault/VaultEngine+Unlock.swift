@@ -64,3 +64,22 @@ extension VaultEngine {
         try url.setResourceValues(values)
     }
 }
+
+extension VaultEngine {
+    /// Vernichtet einen geschützten Ordner endgültig. Nicht umkehrbar.
+    ///
+    /// Zuerst verschwindet der Header mit allen Schlüsselslots: ohne ihn öffnet nichts mehr das
+    /// Image, auch wenn das Löschen danach abbricht. Ist der Ordner gerade entsperrt, wird er
+    /// vorher ausgehängt, soweit das ohne Zwang geht.
+    public func destroy(package: VaultPackage) throws {
+        guard package.isComplete else {
+            throw VaultError.notAPackage(package.url.path)
+        }
+        try FileManager.default.removeItem(at: package.header)
+        if isUnlocked(package) {
+            try? images.detach(mountpoint: package.folder)
+        }
+        try FileManager.default.removeItem(at: package.url)
+        try? removeLeftoverDirectory(package.folder)
+    }
+}

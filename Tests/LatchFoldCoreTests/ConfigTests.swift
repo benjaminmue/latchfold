@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LatchFoldTestSupport
 import Testing
 @testable import LatchFoldCore
 
@@ -177,6 +178,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         #expect(settings.idleLockEnabled)
         #expect(settings.idleLockMinutes == 5)
         #expect(settings.lockoutPolicy == .standard)
+        #expect(settings.requireAppPassword)
         #expect(!settings.touchIDForSettings)
         #expect(settings.checkForUpdatesDaily)
         #expect(!settings.betaChannel)
@@ -198,6 +200,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         settings.idleLockEnabled = false
         settings.idleLockMinutes = 42
         settings.lockoutPolicy = try LockoutPolicy.escalating.withDestroyThreshold(25)
+        settings.requireAppPassword = false
         settings.touchIDForSettings = true
         settings.checkForUpdatesDaily = false
         settings.betaChannel = true
@@ -243,6 +246,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         configuration.appPassword = try AppPasswordVerifier.create(
             password: Fixture.password, parameters: Fixture.parameters, kdf: Fixture.kdf, using: &generator
         )
+        configuration.appPasswordLockout = LockoutState(failuresInStage: 2, totalFailures: 2)
         return configuration
     }
 
@@ -251,6 +255,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         #expect(configuration.settings == AppSettings())
         #expect(configuration.registry == FolderRegistry())
         #expect(configuration.appPassword == nil)
+        #expect(configuration.appPasswordLockout == LockoutState())
     }
 
     @Test func emptyObjectDecodesToDefaults() throws {
@@ -262,6 +267,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         let decoded = try JSONDecoder().decode(AppConfiguration.self, from: JSONEncoder().encode(configuration))
         #expect(decoded == configuration)
         #expect(decoded.appPassword != nil)
+        #expect(decoded.appPasswordLockout.totalFailures == 2)
     }
 }
 

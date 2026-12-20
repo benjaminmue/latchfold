@@ -1,0 +1,7 @@
+/* Finder-Kontextmenü und Badge der LatchFold-Finder-Erweiterung. */
+"menu.lock" = "Mit LatchFold sperren…";
+"menu.lock-now" = "Jetzt sperren";
+"menu.change-password" = "Passwort ändern…";
+"menu.new-recovery-codes" = "Neue Wiederherstellungscodes…";
+"menu.remove-protection" = "Schutz entfernen…";
+"badge.unlocked" = "Entsperrt";
