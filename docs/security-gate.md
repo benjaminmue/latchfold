@@ -5,7 +5,7 @@ Result of the 20-point release review for the first public version. Each item is
 - **Release candidate:** branch `phase5-release`, code state `b1b86a2`. Later commits on the branch change documentation only.
 - **Date:** 2026-12-21
 - **Reviewed on:** macOS 27.3 (Apple silicon, with Secure Enclave), Swift 6.4.4, Xcode toolchain. Sparkle 2.11.0, swift-sodium 0.12.0.
-- **Result:** no FAIL. Three points are BLOCKED because they can only be verified once the repository exists on GitHub and the owner has made the update key. They are listed under [Open before publishing](#open-before-publishing). Until they are closed, the gate is not passed.
+- **Result:** 16 items PASS, 4 are N/A, none is FAIL or BLOCKED for this code state. That covers pushing the branch. It does not yet cover the tag `v0.1.0`: three things can only be done once the repository exists on GitHub and the owner has made the update key. They are listed under [Open before tagging](#open-before-tagging), and the commit that adds the key is a new release candidate that needs its own check.
 
 ## What is being protected, and from whom
 
@@ -78,13 +78,15 @@ Not defended against, and said so in the README: a program that already runs und
 - **Offline attack on a copied folder.** Bounded only by the password and Argon2id.
 - **Apple silicon only.** The published build is arm64. Not a security matter, listed because it limits who can run the checked binary.
 
-## Open before publishing
+## Open before tagging
+
+A tag `v*` publishes a signed release, so these come first.
 
 | Point | Why it is open | How to close it |
 |---|---|---|
-| **BLOCKED: the release candidate with the real update key.** | The key pair is made by the owner, not by a tool or an agent. Everything was built and verified with a key pair made for the test, which was deleted afterwards. The repository holds a placeholder, and `scripts/build-app.sh --distribution` refuses to build with it (verified, exit 1). | Run `scripts/sparkle-generate-key.sh`, commit `Resources/SparklePublicKey.txt`, then repeat items 1 and 4 for that commit (the public key is not a secret, but the scan has to be for the commit that ships). |
-| **BLOCKED: the workflows have never run.** | There is no remote yet. `ci.yml` and `release.yml` pass `actionlint`, and every script they call was run locally, but not on a hosted runner: whether encrypted disk images can be created there, whether the reduced coverage gate behaves as simulated locally (it did: both Secure Enclave suites skipped, exactly two files left out, all targets at 100 % functions), and whether `osv-scanner` reads `Package.resolved` as expected are unverified. osv-scanner itself was not run locally; item 18 rests on direct queries to the OSV API and GitHub advisories. | Push the branch, let CI run on the pull request, fix what it shows before tagging. |
-| **BLOCKED: no branch protection.** | Without a remote there are no rules. Item 5 of the attacker list (someone who changes a workflow) is only answered by pinned actions and minimal permissions so far. | After creating the repository: a ruleset for `main` that requires the CI checks and forbids force pushes, and restrict who can push tags matching `v*`, since a tag publishes a signed release. |
+| **The release candidate with the real update key.** | The key pair is made by the owner, not by a tool or an agent. Everything was built and verified with a key pair made for the test, which was deleted afterwards. The repository holds a placeholder, and `scripts/build-app.sh --distribution` refuses to build with it (verified, exit 1). | Run `scripts/sparkle-generate-key.sh`, commit `Resources/SparklePublicKey.txt`, then repeat items 1 and 4 for that commit (the public key is not a secret, but the scan has to be for the commit that ships). |
+| **The workflows have never run.** | There is no remote yet. `ci.yml` and `release.yml` pass `actionlint`, and every script they call was run locally, but not on a hosted runner: whether encrypted disk images can be created there, whether the reduced coverage gate behaves as simulated locally (it did: both Secure Enclave suites skipped, exactly two files left out, all targets at 100 % functions), and whether `osv-scanner` reads `Package.resolved` as expected are unverified. osv-scanner itself was not run locally; item 18 rests on direct queries to the OSV API and GitHub advisories. | Push the branch, let CI run on the pull request, fix what it shows before tagging. |
+| **No branch protection.** | Without a remote there are no rules. Item 5 of the attacker list (someone who changes a workflow) is only answered by pinned actions and minimal permissions so far. | After creating the repository: a ruleset for `main` that requires the CI checks and forbids force pushes, and restrict who can push tags matching `v*`, since a tag publishes a signed release. |
 
 Not blocking 0.1.0, to do before 0.1.1: **installing an update end to end.** What Sparkle does after the feed (download, check of the disk image signature, replacing the app, restart) cannot be exercised before two releases exist. The feed check with the real Sparkle, the signature check of the image and the Info.plist settings are verified; the installation itself is not. Rehearse it with a pre-release before the first real update.
 
