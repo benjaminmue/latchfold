@@ -57,7 +57,17 @@ There is nothing to download yet. Once the first release is published on the [Re
 
 ## Build
 
-Build instructions will be added together with the first source drop. The app is written in Swift and SwiftUI and targets macOS 14+.
+The project is a Swift package (Swift 6, macOS 14+, no Xcode project). Xcode must be installed for the test toolchain.
+
+So far the repository contains `LatchFoldCore`, the logic library without UI: key slots and the vault header, recovery codes, password policy, wrong-password policy, auto-lock state machine, folder registry and encrypted configuration. The app and the Finder extension follow.
+
+```sh
+swift build                    # build the library
+swift test                     # run the tests
+scripts/check-coverage.sh      # tests plus coverage gate
+```
+
+`scripts/check-coverage.sh` is the release gate. It fails if any test fails, if function coverage of `Sources/LatchFoldCore` is below 100 %, or if line coverage is below 95 %. The app build script (`scripts/build-app.sh`, not written yet) will call it as its first step, so an untested function stops the build.
 
 ## License
 
