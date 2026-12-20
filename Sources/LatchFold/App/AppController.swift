@@ -50,7 +50,7 @@ final class AppController {
         Task {
             do {
                 for report in try await service.start() {
-                    Self.log.notice("recovered operation: \(String(describing: report.outcome), privacy: .public)")
+                    Self.logFailure("recovered operation", detail: String(describing: report.outcome))
                 }
             } catch {
                 showUnreadableConfiguration(error)
@@ -149,16 +149,24 @@ final class AppController {
                 )
             }
         } catch {
-            Self.log.notice("lock now failed: \(String(describing: error), privacy: .public)")
+            Self.logFailure("lock now failed: \(type(of: error))", detail: String(describing: error))
         }
     }
 
     /// Ohne lesbare Konfiguration kennt LatchFold weder Ordner noch Zähler. Die Pakete selbst
     /// sind davon nicht betroffen.
     private func showUnreadableConfiguration(_ error: any Error) {
-        Self.log.error("configuration unreadable: \(String(describing: error), privacy: .public)")
+        Self.logFailure("configuration unreadable: \(type(of: error))", detail: String(describing: error))
         showAlert(title: loc("config.unreadable.title"), text: loc("config.unreadable.text"))
         NSApp.terminate(nil)
+    }
+
+    /// Schreibt einen Fehler ins Protokoll des Systems. Was geschah, ist öffentlich lesbar. Die
+    /// Einzelheiten können den Pfad eines geschützten Ordners nennen und sind deshalb privat:
+    /// das System zeigt sie nur auf diesem Mac, und nur, wenn private Protokolldaten
+    /// eingeschaltet sind.
+    private static func logFailure(_ event: String, detail: String) {
+        log.notice("\(event, privacy: .public): \(detail, privacy: .private)")
     }
 
     private func showAlert(title: String, text: String) {

@@ -70,6 +70,57 @@ private func permissions(of url: URL) throws -> Int {
         }
     }
 
+    /// Gelesen wird nur eine gewöhnliche Datei. Ein symbolischer Link wird nicht verfolgt, auch
+    /// nicht zu einer Datei mit gültigem Inhalt, und einer auf `/dev/zero` hängt nichts auf.
+    @Test func readsNothingThroughASymbolicLink() throws {
+        try withTemporaryDirectory { directory in
+            let real = directory.appendingPathComponent("real.bin")
+            try Data([1, 2, 3]).write(to: real)
+            for (name, destination) in [("to-file", real.path), ("to-zero", "/dev/zero"), ("dangling", "/nonexistent")] {
+                let link = directory.appendingPathComponent(name)
+                try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: destination)
+                #expect(throws: BlobStoreError.notARegularFile, "\(name)") { try FileBlobStore(url: link).loadBlob() }
+            }
+            #expect(try FileBlobStore(url: real).loadBlob() == Data([1, 2, 3]))
+        }
+    }
+
+    /// Eine FIFO anstelle der Datei: das Öffnen wartet nicht auf einen Schreiber.
+    @Test func aPipeIsRefusedWithoutWaiting() throws {
+        try withTemporaryDirectory { directory in
+            let pipe = directory.appendingPathComponent("config.bin")
+            #expect(mkfifo(pipe.path, 0o600) == 0)
+            #expect(throws: BlobStoreError.notARegularFile) { try FileBlobStore(url: pipe).loadBlob() }
+            #expect(throws: BlobStoreError.notARegularFile) { try FileBlobStore(url: directory).loadBlob() }
+        }
+    }
+
+    /// Bis zur Obergrenze wird gelesen, ein Byte darüber nicht mehr.
+    @Test func refusesFilesAboveTheLimit() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("config.bin")
+            try Data(repeating: 7, count: 4096).write(to: url)
+            #expect(try FileBlobStore(url: url, maximumBytes: 4096).loadBlob()?.count == 4096)
+            #expect(throws: BlobStoreError.tooLarge(bytes: 4096, maximumBytes: 4095)) {
+                try FileBlobStore(url: url, maximumBytes: 4095).loadBlob()
+            }
+            try Data().write(to: url)
+            #expect(try FileBlobStore(url: url, maximumBytes: 0).loadBlob() == Data())
+            #expect(FileBlobStore(url: url).maximumBytes == FileBlobStore.defaultMaximumBytes)
+        }
+    }
+
+    /// Eine Datei ohne Leserecht ist ein Fehler des Systems, kein fehlender Blob.
+    @Test func fileWithoutReadPermissionIsReported() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("config.bin")
+            #expect(FileManager.default.createFile(atPath: url.path, contents: Data([1]), attributes: [.posixPermissions: 0o000]))
+            #expect { try FileBlobStore(url: url).loadBlob() } throws: { error in
+                (error as NSError).domain == NSPOSIXErrorDomain && (error as NSError).code == Int(EACCES)
+            }
+        }
+    }
+
     @Test func unreadableTargetIsAnErrorNotAnEmptyResult() throws {
         try withTemporaryDirectory { directory in
             #expect(throws: (any Error).self) { try FileBlobStore(url: directory).loadBlob() }

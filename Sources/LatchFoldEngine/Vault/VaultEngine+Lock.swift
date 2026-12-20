@@ -86,6 +86,10 @@ extension VaultEngine {
         header.volumeID = VolumeRoot.identifier(at: mountpoint)
         try progress(.imageAttached)
 
+        // Seit der Prüfung ist Zeit vergangen, das Image anzulegen dauert. Liegt am Ort des
+        // Ordners inzwischen etwas anderes, etwa ein symbolischer Link, dem `ditto` folgen
+        // würde, wird nichts kopiert.
+        try requirePlainFolder(entry.sourceURL)
         try copyContents(of: entry.sourceURL, to: mountpoint)
         try progress(.contentCopied)
 

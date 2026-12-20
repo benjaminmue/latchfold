@@ -29,6 +29,9 @@ public enum VaultHeaderError: Error, Equatable, Sendable {
 public struct VaultHeader: Codable, Equatable, Sendable {
     public static let currentFormatVersion = 1
     static let passwordSlotID = "password"
+    /// Obergrenze für Wiederherstellungs-Slots. Ein Satz hat acht Codes. Ein Header von
+    /// anderswo mit tausenden Slots kostete sonst je eingetipptem Code tausende Ableitungen.
+    public static let maximumRecoverySlots = 32
 
     public let formatVersion: Int
     public let kdf: KDFParameters
@@ -67,6 +70,7 @@ public struct VaultHeader: Codable, Equatable, Sendable {
         try kdf.validate()
         guard keyCheck.count == FolderKey.byteCount else { throw VaultHeaderError.malformed }
         _ = try passwordSlot()
+        guard recoverySlots.count <= Self.maximumRecoverySlots else { throw VaultHeaderError.malformed }
 
         var seen = Set<String>()
         for slot in slots {

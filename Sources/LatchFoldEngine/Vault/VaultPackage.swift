@@ -32,6 +32,9 @@ public struct VaultPackage: Equatable, Sendable {
     public static let pathExtension = "latchfold"
     static let headerFileName = "header.json"
     static let imageFileName = "data.sparsebundle"
+    /// Obergrenze für `header.json`. Ein Header mit Passwort-Slot, acht Codes und Touch ID
+    /// hat rund drei Kilobyte.
+    static let maximumHeaderBytes = 256 << 10
 
     public let url: URL
 
@@ -68,6 +71,10 @@ public struct VaultPackage: Equatable, Sendable {
         url.appendingPathComponent(Self.headerFileName)
     }
 
+    private var headerStore: FileBlobStore {
+        FileBlobStore(url: header, maximumBytes: Self.maximumHeaderBytes)
+    }
+
     var image: URL {
         url.appendingPathComponent(Self.imageFileName, isDirectory: true)
     }
@@ -78,17 +85,24 @@ public struct VaultPackage: Equatable, Sendable {
         return files.fileExists(atPath: header.path) && files.fileExists(atPath: image.path)
     }
 
+    /// Liest den Header. Er ist nicht vertrauenswürdig: ein Paket kann von überall her
+    /// stammen. Gelesen wird nur eine gewöhnliche Datei bis `maximumHeaderBytes`, alles
+    /// andere ist kein Paket von LatchFold.
     public func readHeader() throws -> VaultHeader {
-        guard let data = try FileBlobStore(url: header).loadBlob() else {
+        do {
+            guard let data = try headerStore.loadBlob() else {
+                throw VaultError.notAPackage(url.path)
+            }
+            return try VaultHeader.decode(data)
+        } catch is BlobStoreError {
             throw VaultError.notAPackage(url.path)
         }
-        return try VaultHeader.decode(data)
     }
 
     /// Ersetzt den Header als Ganzes. Ein ungültiger Header wird nicht geschrieben.
     public func writeHeader(_ header: VaultHeader) throws {
         try header.validate()
-        try FileBlobStore(url: self.header).storeBlob(header.encoded())
+        try headerStore.storeBlob(header.encoded())
     }
 
     /// Liest den Header, wendet `change` an und speichert das Ergebnis. Der Weg für

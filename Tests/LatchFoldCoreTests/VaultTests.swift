@@ -538,6 +538,17 @@ import Testing
         }
     }
 
+    /// Ein Header von anderswo darf nicht beliebig viele Slots mitbringen: jeder kostet beim
+    /// Prüfen eines Wiederherstellungscodes eine ganze Schlüsselableitung.
+    @Test func validateLimitsTheNumberOfRecoverySlots() throws {
+        let recovery = { (count: Int) in (0 ..< count).map { self.slot("recovery-\($0)", .recovery) } }
+        try header(slots: [slot("password", .password)] + recovery(VaultHeader.maximumRecoverySlots)).validate()
+        #expect(throws: VaultHeaderError.malformed) {
+            try header(slots: [slot("password", .password)] + recovery(VaultHeader.maximumRecoverySlots + 1)).validate()
+        }
+        #expect(VaultHeader.maximumRecoverySlots >= RecoveryCode.defaultSetSize)
+    }
+
     @Test(arguments: [0, 15, 17, 32])
     func validateChecksSaltLength(length: Int) throws {
         #expect(throws: VaultHeaderError.malformedSlot(id: "recovery-1")) {

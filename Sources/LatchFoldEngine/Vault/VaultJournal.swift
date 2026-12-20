@@ -70,6 +70,9 @@ struct JournalEntry: Codable, Equatable, Sendable {
 
 /// Ablage der Journale: eine Datei je Vorgang.
 struct VaultJournal: Sendable {
+    /// Obergrenze für eine Journal-Datei: vier Pfade und ein paar Felder.
+    static let maximumEntryBytes = 64 << 10
+
     let directory: URL
 
     func file(for entry: JournalEntry) -> URL {
@@ -84,8 +87,13 @@ struct VaultJournal: Sendable {
         try FileManager.default.removeItem(at: file(for: entry))
     }
 
+    /// Liest ein Journal. Wie jede Datei, die LatchFold wieder einliest, nur als gewöhnliche
+    /// Datei und nur bis zu einer festen Grösse.
     func read(_ file: URL) throws -> JournalEntry {
-        try JSONDecoder().decode(JournalEntry.self, from: Data(contentsOf: file))
+        guard let data = try FileBlobStore(url: file, maximumBytes: Self.maximumEntryBytes).loadBlob() else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        return try JSONDecoder().decode(JournalEntry.self, from: data)
     }
 
     /// Alle Journal-Dateien in fester Reihenfolge. Leer, wenn es den Ordner noch nicht gibt.

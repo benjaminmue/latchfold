@@ -1245,6 +1245,33 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
+    /// Ein Journal mit stimmigen Pfaden, das aber niemand von LatchFold geschrieben hat: es
+    /// nennt einen fremden Ordner als Original und einen leeren Nachbarn als fertiges Paket.
+    /// Ohne lesbaren Header am Ziel wird das Original nicht gelöscht, auch nicht, wenn im
+    /// Nachbarn Dateien mit den richtigen Namen liegen.
+    @Test func committedJournalWithAFakePackageKeepsTheSource() throws {
+        try withSandbox { sandbox in
+            let victim = try sandbox.makeFolder("Documents")
+            let before = try contents(of: victim)
+            let fake = VaultPackage(protecting: victim)
+            let journal = VaultJournal(directory: sandbox.journalDirectory)
+            let entry = JournalEntry(operation: .lock, package: fake, phase: .committed)
+            try journal.write(entry)
+            let file = journal.file(for: entry)
+            let refused = [
+                RecoveryReport(journal: file, outcome: .failed(String(describing: VaultError.journalInconsistent(file.path)))),
+            ]
+
+            try FileManager.default.createDirectory(at: fake.image, withIntermediateDirectories: true)
+            #expect(try sandbox.engine().recoverPendingOperations() == refused)
+            try Data("{}".utf8).write(to: fake.header)
+            #expect(try sandbox.engine().recoverPendingOperations() == refused)
+
+            #expect(try contents(of: victim) == before)
+            #expect(exists(file))
+        }
+    }
+
     /// Ein vorbereiteter Vorgang, von dem noch nichts auf der Disk liegt.
     @Test func preparedJournalWithoutTracesIsDropped() throws {
         try withSandbox { sandbox in

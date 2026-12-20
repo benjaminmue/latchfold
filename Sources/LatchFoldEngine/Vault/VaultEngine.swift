@@ -145,6 +145,16 @@ public struct VaultEngine: Sendable {
         guard files.fileExists(atPath: entry.destination) else {
             throw VaultError.journalInconsistent(journal.file(for: entry).path)
         }
+        // Der Klartext verschwindet nur, wenn am Ziel ein Paket mit lesbarem Header liegt. Im
+        // normalen Ablauf ist das immer so. Ein Journal dagegen ist eine Datei, die jeder
+        // Prozess des Benutzers schreiben kann: eines, das auf einen fremden Ordner mit einem
+        // leeren Nachbarn `Name.latchfold` zeigt, liesse LatchFold sonst diesen Ordner löschen.
+        if entry.operation == .lock {
+            let package = VaultPackage(directory: entry.destinationURL)
+            guard package.isComplete, (try? package.readHeader()) != nil else {
+                throw VaultError.journalInconsistent(journal.file(for: entry).path)
+            }
+        }
         try progress(.published)
         // Die Kopie soll auf der Disk liegen, bevor das Original verschwindet.
         sync()
