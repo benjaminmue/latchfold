@@ -45,6 +45,7 @@
             if rows < expectedRows {
                 problems.append("\(rows) visible rows, expected \(expectedRows)")
             }
+            problems += cutOffTables(in: content)
             if let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
                 frame.cacheDisplay(in: frame.bounds, to: bitmap)
                 try? bitmap.representation(using: .png, properties: [:])?
@@ -67,6 +68,16 @@
                 }
                 return child is NSClipView ? [] : overflowing(in: child, limit: limit)
             }
+        }
+
+        /// Tabellen, deren Spalten breiter sind als ihr sichtbarer Teil: die letzte Spalte wäre
+        /// nur durch Rollen zu erreichen.
+        private static func cutOffTables(in view: NSView) -> [String] {
+            let own = (view as? NSTableView).flatMap { table -> String? in
+                let hidden = table.bounds.width - table.visibleRect.width
+                return hidden > 1 ? "table columns are \(Int(hidden)) pt wider than the window shows" : nil
+            }
+            return (own.map { [$0] } ?? []) + view.subviews.flatMap(cutOffTables(in:))
         }
 
         /// Zeilen aller Listen und Tabellen, die im sichtbaren Teil des Fensters liegen.

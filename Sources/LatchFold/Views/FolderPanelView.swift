@@ -10,7 +10,7 @@ struct FolderPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            WindowHeader(symbol: "lock.fill", title: title, subtitle: model.folder.location)
+            WindowHeader(symbol: "lock.fill", title: title, path: model.folder.location)
             content
             Spacer(minLength: 0)
         }

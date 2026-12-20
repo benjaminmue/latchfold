@@ -7,6 +7,33 @@ import LatchFoldTestSupport
 import Testing
 @testable import LatchFoldAppKit
 
+@Suite struct DisplayPathTests {
+    private let home = "/Users/anna"
+
+    @Test func homeBecomesATilde() {
+        #expect(DisplayPath.short("/Users/anna/LatchFoldTest", home: home) == "~/LatchFoldTest")
+        #expect(DisplayPath.short("/Users/anna", home: home) == "~")
+        // Nur ein ganzer Ordnername zählt, und fremde Orte bleiben, wie sie sind.
+        #expect(DisplayPath.short("/Users/annabel/Tax", home: home) == "/Users/annabel/Tax")
+        #expect(DisplayPath.short("/Volumes/Stick/Tax", home: home) == "/Volumes/Stick/Tax")
+        #expect(DisplayPath.short(FileManager.default.homeDirectoryForCurrentUser.path + "/Documents") == "~/Documents")
+    }
+
+    @Test func longPathsAreCutInTheMiddle() {
+        let long = "/Users/anna/Documents/Clients/2026/Switzerland/Accounting/Tax"
+        #expect(DisplayPath.short(long, home: home, limit: 30) == "~/…/Switzerland/Accounting/Tax")
+        #expect(DisplayPath.short(long, home: home, limit: 16) == "~/…/Tax")
+        #expect(DisplayPath.short(long, home: home, limit: 100) == "~/Documents/Clients/2026/Switzerland/Accounting/Tax")
+        #expect(DisplayPath.short("/Volumes/Archive/Clients/2026/Tax", home: home, limit: 20) == "/…/Clients/2026/Tax")
+        // Ein einzelner überlanger Name wird selbst gekürzt, der Anfang bleibt erkennbar.
+        #expect(DisplayPath.short("/Users/anna/An extremely long folder name", home: home, limit: 16) == "~/…/An ext… name")
+        #expect(DisplayPath.short("/Averyveryverylongsinglename", home: home, limit: 10) == "/…/Ave…ame")
+        #expect(DisplayPath.short("/Users/anna/A/B", home: home, limit: 1) == "~/…/B")
+        #expect(DisplayPath.short("~~~~~~~~~~~~", home: home, limit: 5) == "~~…~~")
+        #expect(DisplayPath.short(long, home: home).count <= DisplayPath.defaultLimit)
+    }
+}
+
 @Suite struct FailureReasonTests {
     @Test func translatesKnownErrors() {
         #expect(FailureReason(DiskImageError.inUse) == .inUse)

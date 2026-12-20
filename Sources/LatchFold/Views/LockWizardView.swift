@@ -9,7 +9,7 @@ struct LockWizardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             WindowHeader(symbol: "lock.fill", title: loc("wizard.title", model.folderName),
-                         subtitle: model.folder.deletingLastPathComponent().path)
+                         path: model.folder.deletingLastPathComponent().path)
             if let step = model.numberedStep {
                 ProgressView(value: Double(step), total: 3)
                     .accessibilityLabel(loc("wizard.step", step))

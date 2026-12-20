@@ -134,36 +134,61 @@ struct SectionPage<Content: View>: View {
     }
 }
 
+/// Taste in einer Tabellenzeile: ein Symbol, der Name als Tooltip und für VoiceOver.
+private struct RowButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+    }
+}
+
 struct FoldersSection: View {
     @ObservedObject var model: SettingsModel
+    /// Zeichen, die in der Spalte "Ort" bei üblicher Fensterbreite Platz haben.
+    private static let locationLimit = 20
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Table(model.folders) {
                 TableColumn(loc("settings.folders.folder")) { folder in
                     Label(folder.name, systemImage: folder.state == .unlocked ? "lock.open.fill" : "lock.fill")
+                        .help(folder.name)
                 }
-                TableColumn(loc("settings.folders.location"), value: \.location)
+                .width(min: 100, ideal: 125)
+                TableColumn(loc("settings.folders.location")) { folder in
+                    Text(DisplayPath.short(folder.location, limit: Self.locationLimit)).truncationMode(.middle).help(folder.location)
+                }
+                .width(min: 100, ideal: 140)
                 TableColumn(loc("settings.folders.state")) { folder in
                     Text(stateText(of: folder))
                 }
-                .width(min: 90, ideal: 130)
+                .width(min: 70, ideal: 80)
+                // Die Taste steht in der letzten Spalte statt in einer eigenen. Die Tabelle legt
+                // die Spalten in ihrer Wunschbreite an und staucht sie nicht: zusammen müssen die
+                // Wunschbreiten in das Fenster in seiner Anfangsgrösse passen.
                 TableColumn(loc("settings.folders.size")) { folder in
-                    Text(folder.sizeBytes.map(Format.size) ?? "")
-                }
-                .width(min: 60, ideal: 80)
-                TableColumn("") { folder in
-                    if folder.state == .offline {
-                        Button(loc("settings.folders.forget")) {
-                            Task { await model.forget(folder.id) }
-                        }
-                    } else {
-                        Button(loc("settings.folders.reveal")) {
-                            NSWorkspace.shared.activateFileViewerSelecting([folder.revealURL])
+                    HStack(spacing: 6) {
+                        Text(folder.sizeBytes.map(Format.size) ?? "")
+                        Spacer(minLength: 0)
+                        if folder.state == .offline {
+                            RowButton(title: loc("settings.folders.forget"), symbol: "trash") {
+                                Task { await model.forget(folder.id) }
+                            }
+                        } else {
+                            RowButton(title: loc("settings.folders.reveal"), symbol: "magnifyingglass") {
+                                NSWorkspace.shared.activateFileViewerSelecting([folder.revealURL])
+                            }
                         }
                     }
                 }
-                .width(min: 120, ideal: 140)
+                .width(min: 85, ideal: 90)
             }
             .overlay {
                 if model.folders.isEmpty {

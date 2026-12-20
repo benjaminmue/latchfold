@@ -12,6 +12,8 @@ struct WindowHeader: View {
     let symbol: String
     let title: String
     var subtitle: String?
+    /// Ort eines Ordners. Gezeigt wird die kurze Form, der ganze Pfad steht im Tooltip.
+    var path: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -23,6 +25,11 @@ struct WindowHeader: View {
                 Text(title).font(.title3.weight(.semibold))
                 if let subtitle {
                     Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                }
+                if let path {
+                    Text(DisplayPath.short(path)).font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(path)
                 }
             }
         }
