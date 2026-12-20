@@ -18,7 +18,7 @@ public struct FolderTableLayout: Equatable, Sendable {
     /// Schmaler werden Ordner und Ort nie. Reicht der Platz nicht, lässt sich die Tabelle rollen.
     static let minimumFlexibleWidth: CGFloat = 100
     /// Anteil des Ordnernamens am Platz, den er sich mit dem Ort teilt.
-    static let folderShare: CGFloat = 0.45
+    static let folderShare: CGFloat = 0.5
     /// Breite eines durchschnittlichen Zeichens im Ort, grosszügig gerechnet.
     static let characterWidth: CGFloat = 7.5
 

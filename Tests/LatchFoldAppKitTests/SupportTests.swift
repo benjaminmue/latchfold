@@ -184,7 +184,7 @@ struct LiveEnvironmentTests {
         let layout = FolderTableLayout(tableWidth: 699, state: 113.2, size: 43, actions: 138)
         #expect(layout.state == 134 && layout.size == 63 && layout.actions == 158)
         let shared = 699 - FolderTableLayout.chrome - 134 - 63 - 158
-        #expect(layout.folder == (shared * 0.45).rounded(.down) && layout.location == shared - layout.folder)
+        #expect(layout.folder == (shared * 0.5).rounded(.down) && layout.location == shared - layout.folder)
         // Alle Spalten und ihre Abstände zusammen füllen die Tabelle genau.
         let used = layout.folder + layout.location + layout.state + layout.size + layout.actions
         #expect(used + FolderTableLayout.chrome == 699)

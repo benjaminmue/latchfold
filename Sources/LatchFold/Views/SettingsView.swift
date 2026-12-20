@@ -12,7 +12,7 @@ struct SettingsView: View {
             case .unlocked: sections
             }
         }
-        .frame(minWidth: 940, minHeight: 480)
+        .frame(minWidth: 980, minHeight: 480)
     }
 
     private var sections: some View {
