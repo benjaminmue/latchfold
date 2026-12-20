@@ -6,7 +6,7 @@
 
 Password-protect a folder on macOS straight from Finder. Right-click, set a password, done. The folder is encrypted at rest and opens again as a normal Finder folder once you unlock it.
 
-**Status: in development. There is no release yet.**
+**Status: first public version (0.1.0).** Downloads are on the [Releases](https://github.com/benjaminmue/latchfold/releases) page.
 
 LatchFold does one thing. It is free, open source and MIT licensed.
 
@@ -19,7 +19,7 @@ LatchFold does one thing. It is free, open source and MIT licensed.
 - **Wrong-password policy.** Every failed attempt shows how many tries are left. The lockout is configurable: Standard (5 tries, then 1 hour), Escalating (5 tries, then 1 hour; the next 5, then 2 hours; then every 3, 24 hours) or your own stages. Optionally the folder is destroyed after N total failures. This is irreversible and off by default.
 - **Auto-lock.** Always on sleep, screen lock, restart and logout. Additionally after a configurable number of minutes once the folder is no longer in use, meaning no Finder window shows it and no app has a file in it open. Reopening the folder resets the timer.
 - **Protected settings.** The settings window requires the app password or Touch ID. It lists all locked folders and holds the wrong-password policy, auto-lock, security and update options.
-- **Updates (planned).** Self-update via Sparkle from GitHub Releases, with an EdDSA-signed appcast. Not part of the app yet.
+- **Updates.** LatchFold looks for a new version once a week and offers it. It installs nothing on its own. Updates come from GitHub Releases through [Sparkle](https://sparkle-project.org), and both the list of versions and every download are signed (EdDSA).
 
 ## How it works
 
@@ -55,14 +55,40 @@ LatchFold is honest about what it cannot do.
 
 ## Install
 
-There is nothing to download yet. Once the first release is published on the [Releases](https://github.com/benjaminmue/latchfold/releases) page:
+Requires macOS 14 or later on a Mac with Apple silicon.
 
-- Requires macOS 14 or later.
-- Because builds are not notarized, the first launch needs either right-click > Open on the app, or removing the quarantine attribute:
+1. Download `LatchFold-<version>.dmg` from the [Releases](https://github.com/benjaminmue/latchfold/releases) page.
+2. Open the image and drag LatchFold onto the Applications folder next to it.
+3. Start LatchFold from Applications. macOS refuses the first start, see below.
+4. Enable the Finder extension under System Settings > General > Login Items & Extensions > LatchFold.
 
-  ```sh
-  xattr -dr com.apple.quarantine /Applications/LatchFold.app
-  ```
+LatchFold has no Dock icon and no menu bar item. Open it again from Applications to reach the settings.
+
+### The first start
+
+LatchFold is not notarized by Apple, because there is no Apple Developer account behind the project. It is ad-hoc signed. macOS therefore stops the first start with a message that the app could not be checked for malicious software. To allow it once:
+
+1. Try to open LatchFold, and close the message with **Done**.
+2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Next to "LatchFold was blocked to protect your Mac" choose **Open Anyway**, confirm with **Open Anyway** again and with your password or Touch ID.
+
+On macOS 14 a right-click on the app and **Open** does the same. Since macOS 15 that shortcut is gone and the way through System Settings is the only one in the interface. The equivalent in Terminal removes the download marker from the app:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/LatchFold.app
+```
+
+Only do this for a download from the Releases page of this repository. The check that macOS skips here is the one that would tell you who built the app.
+
+### Updates
+
+- LatchFold looks for a new version once a week and when you choose **Check now** under Settings > Updates. The automatic check can be switched off there. The same place shows when it last looked.
+- A new version is offered with its release notes. Nothing is downloaded or installed until you agree.
+- The check fetches one file, `appcast.xml`, from the latest GitHub release. LatchFold sends no system profile and no other data with it. GitHub sees the request like any other download, including your IP address.
+- The app only accepts a feed and a download that carry a valid EdDSA signature from the project's update key. The public half of that key is built into the app (`Resources/SparklePublicKey.txt`). A changed feed, a changed download or one from somewhere else is refused, even if it comes from the right address.
+- An update is ad-hoc signed like the first download. Because LatchFold installs it itself, macOS does not ask again.
+
+To remove LatchFold, quit it, disable the Finder extension and delete the app. Locked folders stay locked: remove the protection first if you want the plain folders back. Settings are kept in `~/Library/Application Support/LatchFold`.
 
 ## Build
 
@@ -75,7 +101,7 @@ The project is a Swift package (Swift 6, macOS 14+, no Xcode project). Xcode mus
 | `LatchFoldEngine` | Disk image tools (`diskutil image`, with `hdiutil` as fallback), lock, unlock, relock, remove protection and destroy with a crash-safe journal, detection of sync folders and of open files | none |
 | `LatchFoldBridge` | What the app and the Finder extension say to each other: the `latchfold://` links, the visibility messages, the list of unlocked folders, and which menu entries a Finder item gets | none |
 | `LatchFoldAppKit` | All app logic without windows: the folder service (lock, authenticate, unlock, auto-lock, settings, app password), the checks on incoming links, and the state of the lock wizard, the folder panel, the settings window and the first run | the four above |
-| `LatchFold` | The app: entry point, AppKit windows, SwiftUI views, system notifications | `LatchFoldAppKit` |
+| `LatchFold` | The app: entry point, AppKit windows, SwiftUI views, system notifications, the update check | `LatchFoldAppKit`, [Sparkle](https://github.com/sparkle-project/Sparkle) 2.11.0 (pinned exactly) |
 | `LatchFoldFinder` | The Finder Sync extension: context menu, badge, visibility events | `LatchFoldBridge` |
 
 ```sh
@@ -83,6 +109,10 @@ swift build                     # build everything
 swift test                      # run the tests
 scripts/check-coverage.sh       # tests plus coverage gate
 scripts/build-app.sh            # gate, release build, dist/release.noindex/LatchFold.app
+scripts/build-app.sh --distribution   # the same, and refuses to build without the public update key
+scripts/make-dmg.sh             # dist/LatchFold-<version>.dmg from the distribution build
+scripts/make-appcast.sh         # dist/appcast.xml, the signed update feed for one disk image
+scripts/check-dependencies.sh   # packages and actions pinned, none from an archived repository
 scripts/e2e-check.sh            # drive the built debug app end to end in a temporary folder
 scripts/install-local.sh        # copy the app to ~/Applications and register it
 scripts/uninstall-local.sh      # remove it again
@@ -105,6 +135,29 @@ The engine tests create small encrypted disk images in the system's temporary di
 Builds never stand in for the installed app. The folders in `dist/` end in `.noindex`, so Spotlight skips them and Launch Services does not register the bundles on its own. The debug bundle is a different app for macOS: its own bundle ids (`ch.bebamu.latchfold.debug`, `ch.bebamu.latchfold.debug.finder`), no `latchfold://` URL scheme, no `.latchfold` document type, its own notification names, a Finder extension without a menu, and no start without `LATCHFOLD_E2E_STORAGE`. `scripts/check-registrations.sh` fails if macOS has any app or extension of the repository registered; the build and the end-to-end check both end with it.
 
 `scripts/e2e-check.sh` also starts the debug app with a `latchfold://` link handed to it by name (`open -a`), sends it hostile links and checks that they are rejected and change nothing. Options: `--with-extension` (Finder loads the extension, then it is disabled again), `--with-window` (the settings window opens locked when started like a user; the test hook then unlocks it and checks the layout of all five sections in the real window, pictures in `dist/snapshots/window/`), `--snapshots` (every window drawn to `dist/snapshots/` in English and German, without showing anything on screen).
+
+### Releases
+
+A release is built by `.github/workflows/release.yml` when a tag `v<version>` is pushed. The same steps run locally:
+
+```sh
+scripts/build-app.sh --distribution
+scripts/make-dmg.sh
+scripts/changelog-section.sh 0.1.0 > /tmp/notes.md
+scripts/make-appcast.sh dist/LatchFold-0.1.0.dmg 0.1.0 /tmp/notes.md
+```
+
+- **The update key.** `Resources/SparklePublicKey.txt` holds the public EdDSA key that every installed copy trusts. `scripts/build-app.sh --distribution` stops before building while that file holds the placeholder, so no release can ship without it. A plain `scripts/build-app.sh` still builds, without an update feed, and the app then shows that updates are not available. The key pair is made once with `scripts/sparkle-generate-key.sh`. The private key stays in the login keychain of the maintainer and, for the release workflow, in the repository secret `SPARKLE_ED_PRIVATE_KEY`. It is in no file of this repository. Losing it means installed copies can no longer be updated, so it needs a backup.
+- **Sparkle inside the bundle.** `Sparkle.framework` is copied to `Contents/Frameworks` and everything is signed from the inside out: Sparkle's XPC services, its updater app, `Autoupdate`, the framework, the Finder extension, then the app. All ad-hoc, with the hardened runtime. With an ad-hoc signature the hardened runtime would refuse to load the framework, since neither side has a Team ID. The app therefore carries exactly one entitlement, `com.apple.security.cs.disable-library-validation` (`Resources/LatchFold.entitlements`). The Finder extension does not load Sparkle and keeps only its sandbox entitlements. Because the app can no longer have the system check who signed a library, `scripts/library-search-paths.sh` removes every library search path from the programs except the system's Swift folder and the bundle's own `Frameworks` folder.
+- **The disk image.** `scripts/make-dmg.sh` uses [dmgbuild](https://github.com/dmgbuild/dmgbuild) at a fixed version through `pipx`, with the layout in `scripts/dmg-settings.py` and a background drawn from the app icon. `scripts/verify-dmg.sh` then checks the result from the outside: it mounts read-only, the window layout is stored, the signature of the app is intact, it carries the right key and no test hook, and `LatchFold --version` runs from the image.
+- **The feed.** `scripts/make-appcast.sh` signs the image, checks the signature against the public key of the repository, writes `dist/appcast.xml` with the release notes from `CHANGELOG.md` embedded, and signs the feed itself. The app requires a signed feed. At the end `scripts/check-update-feed.sh` asks the Sparkle that is built into the app: it has to find the update in the feed and refuse a copy that was changed, is unsigned, is signed with another key or names another app.
+- **Rehearsal.** `scripts/make-throwaway-key.swift` writes a key pair for one run. With `LATCHFOLD_SPARKLE_PUBLIC_KEY_FILE` pointing at its public half and `SPARKLE_ED_PRIVATE_KEY` holding the private one, the steps above run end to end without the real key. The CI does this on every push. Nothing built that way is published.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request: the gate and the build, the disk image and the feed with a throw-away key, a secret scan with gitleaks over the full history and the tracked files (one narrow exception for test vectors in `.gitleaks.toml`), the pin check and a lookup of known vulnerabilities with osv-scanner. Actions are pinned to full commit SHAs, tools are downloaded at fixed versions and checked against a SHA-256, and Dependabot proposes updates for actions and Swift packages.
+
+Hosted runners are virtual Macs without a Secure Enclave. There the tests that create a Secure Enclave key skip themselves, `scripts/check-coverage.sh` leaves `SecureEnclaveKeyProvider.swift` and `ServiceEnvironment.swift` out of its sums and says so, and `scripts/e2e-check.sh` does not run at all, because the app keeps its configuration under a Secure Enclave key. The options `--with-extension`, `--with-window` and `--snapshots` need Finder and a screen and only run locally. The full gate and all end-to-end modes are run on a real Mac before a release. The result of the security review for a release is in [docs/security-gate.md](docs/security-gate.md).
 
 ### Install locally
 
