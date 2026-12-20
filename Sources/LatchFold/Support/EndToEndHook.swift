@@ -41,7 +41,8 @@
             let command = arguments[flag + 1]
             let path = arguments.count > flag + 2 ? arguments[flag + 2] : ""
             let service = FolderService(environment: .live(
-                locations: storage, touchIDKeys: { _ in nil }, finderEventsAvailable: { false }, publish: { $0.post() }
+                locations: storage, touchIDKeys: { _ in nil }, finderEventsAvailable: { false }, publish: { $0.post() },
+                refreshFinder: { _ in }
             ))
             Task {
                 do {

@@ -22,6 +22,9 @@ public struct ServiceEnvironment: Sendable {
     public var finderEventsAvailable: @Sendable () -> Bool
     /// Meldet der Erweiterung die entsperrten Ordner.
     public var publish: @Sendable (FolderStateBroadcast) -> Void
+    /// Sagt Finder, dass sich an diesen Pfaden etwas geändert hat. Ohne das zeigt er Icon und
+    /// Badge eines Ordners erst nach erneutem Öffnen des Fensters richtig.
+    public var refreshFinder: @Sendable (_ paths: [String]) -> Void
 
     public init(
         vault: any VaultOperating,
@@ -34,7 +37,8 @@ public struct ServiceEnvironment: Sendable {
         syncDetector: SyncLocationDetector,
         home: URL,
         finderEventsAvailable: @escaping @Sendable () -> Bool,
-        publish: @escaping @Sendable (FolderStateBroadcast) -> Void
+        publish: @escaping @Sendable (FolderStateBroadcast) -> Void,
+        refreshFinder: @escaping @Sendable ([String]) -> Void
     ) {
         self.vault = vault
         self.store = store
@@ -47,6 +51,7 @@ public struct ServiceEnvironment: Sendable {
         self.home = home
         self.finderEventsAvailable = finderEventsAvailable
         self.publish = publish
+        self.refreshFinder = refreshFinder
     }
 
     /// Die produktive Umgebung: Argon2id, echte Disk-Images, Konfiguration verschlüsselt unter
@@ -55,7 +60,8 @@ public struct ServiceEnvironment: Sendable {
         locations: StorageLocations,
         touchIDKeys: @escaping @Sendable (String) -> (any KeyAgreementKeyProvider)?,
         finderEventsAvailable: @escaping @Sendable () -> Bool,
-        publish: @escaping @Sendable (FolderStateBroadcast) -> Void
+        publish: @escaping @Sendable (FolderStateBroadcast) -> Void,
+        refreshFinder: @escaping @Sendable ([String]) -> Void
     ) -> ServiceEnvironment {
         let keyStore = HardwareConfigurationKeyStore(
             keys: SecureEnclaveKeyProvider(protection: .deviceOnly),
@@ -72,7 +78,8 @@ public struct ServiceEnvironment: Sendable {
             syncDetector: SyncLocationDetector(),
             home: FileManager.default.homeDirectoryForCurrentUser,
             finderEventsAvailable: finderEventsAvailable,
-            publish: publish
+            publish: publish,
+            refreshFinder: refreshFinder
         )
     }
 }

@@ -92,11 +92,13 @@ struct LiveEnvironmentTests {
 
         let locations = StorageLocations(directory: root.appendingPathComponent("support", isDirectory: true))
         let broadcasts = Shared<[FolderStateBroadcast]>([])
+        let refreshed = Shared<[String]>([])
         let environment = ServiceEnvironment.live(
             locations: locations,
             touchIDKeys: { _ in nil },
             finderEventsAvailable: { false },
-            publish: { broadcast in broadcasts.update { $0.append(broadcast) } }
+            publish: { broadcast in broadcasts.update { $0.append(broadcast) } },
+            refreshFinder: { paths in refreshed.update { $0.append(contentsOf: paths) } }
         )
         #expect(environment.kdfParameters == .argon2idDefault)
         #expect(abs(environment.now().timeIntervalSinceNow) < 5)
@@ -130,6 +132,7 @@ struct LiveEnvironmentTests {
         let opened = try await service.open(grant)
         #expect(try String(contentsOf: opened.appendingPathComponent("a.txt"), encoding: .utf8) == "inhalt")
         #expect(broadcasts.value.last?.unlockedPaths == [folder.path])
+        #expect(refreshed.value.contains(folder.path) && refreshed.value.contains(folder.path + ".latchfold"))
         #expect(try await service.lockNow(folder: locked.id) == .locked)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
 

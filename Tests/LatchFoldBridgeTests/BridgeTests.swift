@@ -114,6 +114,13 @@ import Testing
         #expect(state.badgeIdentifier(forPath: "/Users/test/Tax 2026") == FinderState.unlockedBadgeIdentifier)
         #expect(state.badgeIdentifier(forPath: "/Users/test/Tax 2026/sub") == nil)
         #expect(state.badgeIdentifier(forPath: "/Users/test/Plain") == nil)
+
+        // Mit jeder Meldung: alle entsperrten neu, und weg, was nicht mehr entsperrt ist.
+        let next = FinderState(unlockedPaths: ["/Users/test/Tax 2026", "/Users/test/B"])
+        let updates = next.badgeUpdates(since: FinderState(unlockedPaths: ["/Users/test/Tax 2026", "/Users/test/A"]))
+        #expect(updates.map(\.path) == ["/Users/test/B", "/Users/test/Tax 2026", "/Users/test/A"])
+        #expect(updates.map(\.identifier) == ["unlocked", "unlocked", ""])
+        #expect(FinderState().badgeUpdates(since: FinderState()).isEmpty)
     }
 
     @Test func watchesRootAndEveryMountpoint() {

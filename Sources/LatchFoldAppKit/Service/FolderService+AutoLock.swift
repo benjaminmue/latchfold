@@ -123,7 +123,9 @@ extension FolderService {
             }
             if !transition.state.isUnlocked {
                 endTracking(id)
-                publishState()
+                if let folder = configuration.registry.folder(withID: id) {
+                    announceChange(at: folder.path)
+                }
             }
         }
     }

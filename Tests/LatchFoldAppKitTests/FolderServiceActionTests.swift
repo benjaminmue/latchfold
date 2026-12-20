@@ -94,6 +94,36 @@ import Testing
         #expect(world.vault.attachedOnly.value.isEmpty)
     }
 
+    /// Finder zeigt Icon und Badge sonst erst nach erneutem Öffnen des Fensters richtig: jeder
+    /// Wechsel weist ihn auf den umgebenden Ordner, den Ordner und das Paket hin.
+    @Test func everyStateChangeIsAnnouncedToFinder() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        func modified(_ url: URL) throws -> Date? {
+            try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        }
+        let folder = try await world.lockFolder().summary
+        let expected = [world.home.path, folder.path, world.package().url.path]
+        #expect(world.finderRefreshes.value == [expected])
+        #expect(try modified(world.home) == TestWorld.start)
+
+        world.advance(by: 10)
+        _ = try await world.service.open(world.grant(for: folder.id))
+        #expect(world.finderRefreshes.value == [expected, expected])
+        #expect(try modified(world.home) == TestWorld.start.addingTimeInterval(10))
+
+        // Eine Meldung der Erweiterung ändert nichts an der Gestalt: kein Hinweis.
+        await world.service.handle(.hello)
+        #expect(world.finderRefreshes.value.count == 2)
+
+        #expect(try await world.service.lockNow(folder: folder.id) == .locked)
+        #expect(world.finderRefreshes.value.count == 3)
+
+        try await world.service.removeProtection(world.grant(for: folder.id))
+        #expect(world.finderRefreshes.value == Array(repeating: expected, count: 4))
+        #expect(world.lastBroadcast == [])
+    }
+
     /// "Auswerfen" im Finder hängt den Ordner an LatchFold vorbei aus. Danach ist alles wie
     /// nach "Jetzt sperren".
     @Test func externalEjectFinishesTheLock() async throws {

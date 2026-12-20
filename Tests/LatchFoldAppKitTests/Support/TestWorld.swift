@@ -173,6 +173,8 @@ final class TestWorld: @unchecked Sendable {
     let openFiles = Shared<[String: [String]]>([:])
     let finderEvents = Shared(true)
     let broadcasts = Shared<[FolderStateBroadcast]>([])
+    /// Pfade, auf die Finder hingewiesen wurde, je Hinweis eine Liste.
+    let finderRefreshes = Shared<[[String]]>([])
     let touchIDNames = Shared<[String]>([])
     let service: FolderService
 
@@ -199,7 +201,8 @@ final class TestWorld: @unchecked Sendable {
             syncDetector: SyncLocationDetector(home: home, domainIdentifier: { _ in nil }),
             home: home,
             finderEventsAvailable: { [finderEvents] in finderEvents.value },
-            publish: { [broadcasts] broadcast in broadcasts.update { $0.append(broadcast) } }
+            publish: { [broadcasts] broadcast in broadcasts.update { $0.append(broadcast) } },
+            refreshFinder: { [finderRefreshes] paths in finderRefreshes.update { $0.append(paths) } }
         ))
     }
 

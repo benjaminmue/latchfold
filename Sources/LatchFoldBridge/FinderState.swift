@@ -51,6 +51,16 @@ public struct FinderState: Equatable, Sendable {
         unlockedPaths.contains(path) ? Self.unlockedBadgeIdentifier : nil
     }
 
+    /// Badges, die nach einer Meldung der App zu setzen sind: jedes entsperrte Verzeichnis
+    /// bekommt seines, und was seit `previous` nicht mehr entsperrt ist, verliert es.
+    ///
+    /// Auch Unverändertes steht darin. Direkt nach dem Einhängen kennt Finder den Eintrag oft
+    /// noch nicht und verwirft das Badge, deshalb wird es mit jeder Meldung neu gesetzt.
+    public func badgeUpdates(since previous: FinderState) -> [(path: String, identifier: String)] {
+        unlockedPaths.sorted().map { ($0, Self.unlockedBadgeIdentifier) }
+            + previous.unlockedPaths.subtracting(unlockedPaths).sorted().map { ($0, "") }
+    }
+
     /// Verzeichnisse, die die Erweiterung beobachtet: die Wurzel für das Menü auf beliebigen
     /// Ordnern, dazu jeder Einhängepunkt, weil ein eingehängtes Volume sonst keine Meldungen gibt.
     public var watchedDirectories: [String] {

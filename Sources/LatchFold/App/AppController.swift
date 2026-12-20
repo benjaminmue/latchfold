@@ -23,7 +23,10 @@ final class AppController {
             locations: locations,
             touchIDKeys: Self.touchIDKeys(for:),
             finderEventsAvailable: { FIFinderSyncController.isExtensionEnabled },
-            publish: { $0.post() }
+            publish: { $0.post() },
+            refreshFinder: { paths in
+                Task { @MainActor in paths.forEach(NSWorkspace.shared.noteFileSystemChanged) }
+            }
         ))
         (requests, incoming) = AsyncStream.makeStream(of: IncomingRequest.self)
     }

@@ -166,7 +166,7 @@ public actor FolderService {
                 ))
             }
         }
-        publishState()
+        announceChange(at: path)
         return try requireRegistered(atPath: path)
     }
 
@@ -190,7 +190,7 @@ public actor FolderService {
             } else if state != .unlocked, autoLockStates[folder.id] != nil {
                 // Von aussen ausgehängt, etwa im Festplattendienstprogramm.
                 endTracking(folder.id)
-                publishState()
+                announceChange(at: path)
             }
             guard path != folder.path || state != folder.state else { continue }
             try? registry.update(folder.id) { entry in
@@ -232,7 +232,21 @@ public actor FolderService {
         return .locked
     }
 
-    // MARK: - Meldung an die Erweiterung
+    // MARK: - Meldung an Finder und die Erweiterung
+
+    /// Ein Ordner hat seine Gestalt gewechselt: gesperrt, entsperrt oder nicht mehr geschützt.
+    ///
+    /// Finder bemerkt das von selbst nicht zuverlässig, weil sich nur eine Marke am Paket und
+    /// ein Einhängepunkt ändern. Darum bekommt der umgebende Ordner ein neues Änderungsdatum,
+    /// Finder wird auf ihn, den Ordner und das Paket hingewiesen, und die Erweiterung erhält
+    /// die neue Liste für ihre Badges.
+    func announceChange(at folderPath: String) {
+        let folder = URL(fileURLWithPath: folderPath)
+        let parent = folder.deletingLastPathComponent().path
+        try? FileManager.default.setAttributes([.modificationDate: environment.now()], ofItemAtPath: parent)
+        environment.refreshFinder([parent, folderPath, VaultPackage(protecting: folder).url.path])
+        publishState()
+    }
 
     func publishState() {
         let unlocked = configuration.registry.folders.filter { autoLockStates[$0.id] != nil }.map(\.path)

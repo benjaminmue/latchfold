@@ -12,6 +12,8 @@ final class FinderSync: FIFinderSync {
 
     /// Zuschlag auf das Kennzeichen eines Menüeintrags, wenn das Menü dem Fensterhintergrund gilt.
     private static let containerTagOffset = 100
+    /// Abstand, nach dem die Badges ein zweites Mal gesetzt werden.
+    private static let badgeRepeatDelay: TimeInterval = 1.5
 
     override init() {
         super.init()
@@ -38,14 +40,26 @@ final class FinderSync: FIFinderSync {
     private func apply(_ broadcast: FolderStateBroadcast) {
         let previous = state
         state = FinderState(unlockedPaths: broadcast.unlockedPaths)
-        guard state != previous else { return }
-        let controller = FIFinderSyncController.default()
-        // Nach jedem Einhängen neu setzen, erst ohne und dann mit den Einhängepunkten. Dieselbe
-        // Liste noch einmal zu setzen genügt nicht, Finder meldet das neue Volume sonst nicht.
-        controller.directoryURLs = Self.directories(of: FinderState())
-        controller.directoryURLs = Self.directories(of: state)
-        for path in previous.unlockedPaths.symmetricDifference(state.unlockedPaths) {
-            controller.setBadgeIdentifier(state.badgeIdentifier(forPath: path) ?? "", for: URL(fileURLWithPath: path))
+        if state != previous {
+            // Nach jedem Einhängen neu setzen, erst ohne und dann mit den Einhängepunkten. Dieselbe
+            // Liste noch einmal zu setzen genügt nicht, Finder meldet das neue Volume sonst nicht.
+            let controller = FIFinderSyncController.default()
+            controller.directoryURLs = Self.directories(of: FinderState())
+            controller.directoryURLs = Self.directories(of: state)
+        }
+        setBadges(state.badgeUpdates(since: previous))
+        // Kurz nach dem Einhängen noch einmal: Finder kennt den Eintrag dann sicher.
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(repeatBadges), object: nil)
+        perform(#selector(repeatBadges), with: nil, afterDelay: Self.badgeRepeatDelay)
+    }
+
+    @objc private func repeatBadges() {
+        setBadges(state.badgeUpdates(since: state))
+    }
+
+    private func setBadges(_ updates: [(path: String, identifier: String)]) {
+        for update in updates {
+            FIFinderSyncController.default().setBadgeIdentifier(update.identifier, for: URL(fileURLWithPath: update.path))
         }
     }
 

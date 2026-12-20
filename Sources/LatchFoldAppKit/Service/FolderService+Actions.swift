@@ -28,7 +28,7 @@ extension FolderService {
         )
         beginTracking(folder.id, mountpoint: folder.path, assumeVisible: true)
         try updateFolder(folder.id) { $0.state = .unlocked }
-        publishState()
+        announceChange(at: folder.path)
         return mountpoint
     }
 

@@ -116,8 +116,9 @@ extension FolderService {
     }
 
     func unregister(_ id: UUID) throws {
+        let path = try requireFolder(id).path
         try commit { _ = try $0.registry.remove(id) }
         endTracking(id)
-        publishState()
+        announceChange(at: path)
     }
 }
