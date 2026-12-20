@@ -13,7 +13,7 @@ extension FolderService {
     public func open(_ grant: Grant) throws -> URL {
         let folder = try requireFolder(grant.folderID)
         let package = try requirePackage(folder)
-        if environment.vault.isUnlocked(package) {
+        if environment.vault.isMounted(package) {
             return package.folder
         }
         let mountpoint = try environment.vault.unlock(package: package, folderKey: grant.folderKey)

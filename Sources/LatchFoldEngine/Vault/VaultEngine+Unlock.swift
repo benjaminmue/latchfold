@@ -2,9 +2,15 @@ import Foundation
 import LatchFoldCore
 
 extension VaultEngine {
-    /// Ob der Ordner des Pakets gerade entsperrt ist.
-    public func isUnlocked(_ package: VaultPackage) -> Bool {
+    /// Ob das Volume des Pakets am Ort des Ordners eingehängt ist.
+    public func isMounted(_ package: VaultPackage) -> Bool {
         MountTable.isMountpoint(package.folder)
+    }
+
+    /// Ob der Inhalt des Pakets gerade entschlüsselt erreichbar ist: als eingehängter Ordner,
+    /// oder weil das Gerät des Images nach einem halben Aushängen noch am System hängt.
+    public func isUnlocked(_ package: VaultPackage) -> Bool {
+        isMounted(package) || images.isAttached(image: package.image)
     }
 
     /// Entsperrt: blendet das Paket aus und hängt das Image am Ort des Ordners ein.
@@ -19,9 +25,12 @@ extension VaultEngine {
             throw VaultError.notAPackage(package.url.path)
         }
         let mountpoint = package.folder
-        guard !isUnlocked(package) else {
+        guard !isMounted(package) else {
             throw VaultError.alreadyUnlocked
         }
+        // Hängt das Gerät noch von einem halben Aushängen, liesse sich das Image nicht erneut
+        // anschliessen.
+        try images.detachDevice(ofImage: package.image)
         // Nach einem Neustart steht vom letzten Entsperren noch ein leerer Ordner da.
         try removeLeftoverDirectory(mountpoint)
         try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
@@ -42,10 +51,14 @@ extension VaultEngine {
     /// Wirft `DiskImageError.inUse`, solange ein Prozess etwas im Ordner offen hält. Dann bleibt
     /// der Ordner entsperrt, und der Aufrufer versucht es später erneut. Ist nichts eingehängt,
     /// etwa nach einem Neustart, wird nur aufgeräumt.
+    ///
+    /// Gesperrt ist erst, wenn auch das Gerät des Images weg ist. Blieb es bei einem früheren
+    /// Versuch hängen, oder hat jemand nur das Volume ausgeworfen, wird es hier abgehängt.
     public func relock(package: VaultPackage) throws {
-        if isUnlocked(package) {
+        if isMounted(package) {
             try images.detach(mountpoint: package.folder)
         }
+        try images.detachDevice(ofImage: package.image)
         try setHidden(false, package.url)
         try removeLeftoverDirectory(package.folder)
     }
@@ -91,9 +104,10 @@ extension VaultEngine {
             throw VaultError.notAPackage(package.url.path)
         }
         try FileManager.default.removeItem(at: package.header)
-        if isUnlocked(package) {
+        if isMounted(package) {
             try? images.detach(mountpoint: package.folder)
         }
+        try? images.detachDevice(ofImage: package.image)
         try FileManager.default.removeItem(at: package.url)
         try? removeLeftoverDirectory(package.folder)
     }

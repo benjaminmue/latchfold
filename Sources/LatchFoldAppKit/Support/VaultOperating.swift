@@ -14,7 +14,10 @@ public protocol VaultOperating: Sendable {
         package: VaultPackage, folderKey: FolderKey, progress: VaultEngine.ProgressHandler
     ) throws -> URL
     func destroy(package: VaultPackage) throws
+    /// Der Inhalt ist entschlüsselt erreichbar, eingehängt oder nur als Gerät.
     func isUnlocked(_ package: VaultPackage) -> Bool
+    /// Der Ordner ist an seinem Ort eingehängt.
+    func isMounted(_ package: VaultPackage) -> Bool
     func recoverPendingOperations() throws -> [RecoveryReport]
 }
 

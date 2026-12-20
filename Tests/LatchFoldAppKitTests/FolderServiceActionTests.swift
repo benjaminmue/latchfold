@@ -66,6 +66,34 @@ import Testing
         #expect(await world.service.configuration.registry.folder(withID: folder.id)?.state == .locked)
     }
 
+    /// Das Volume ist gelöst, das Gerät des Images hängt noch: der Ordner gilt weiter als
+    /// entsperrt, "Jetzt sperren" hängt das Gerät ab, und Öffnen hängt neu ein.
+    @Test func attachedImageWithoutVolumeIsStillUnlocked() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try await world.unlockedFolder()
+        try world.vault.unmountExternally(world.package(), keepingDevice: true)
+        #expect(await world.service.folders().first?.state == .unlocked)
+        #expect(world.lastBroadcast == [folder.path])
+
+        // Das Gerät ist noch belegt: die Sperre steht an und wird wiederholt.
+        world.vault.busyFolders.value = [folder.path]
+        #expect(try await world.service.lockNow(folder: folder.id) == .inUse(processNames: []))
+        #expect(await world.service.folders().first?.state == .unlocked)
+        world.vault.busyFolders.value = []
+        world.advance(by: 30)
+        await world.service.runDueChecks()
+        #expect(await world.service.folders().first?.state == .locked)
+        #expect(world.vault.attachedOnly.value.isEmpty && world.lastBroadcast == [])
+
+        // Öffnen aus derselben Lage hängt wirklich ein, statt den leeren Ort zurückzugeben.
+        _ = try await world.service.open(world.grant(for: folder.id))
+        try world.vault.unmountExternally(world.package(), keepingDevice: true)
+        let reopened = try await world.service.open(world.grant(for: folder.id))
+        #expect(world.exists(reopened.appendingPathComponent("a.txt")))
+        #expect(world.vault.attachedOnly.value.isEmpty)
+    }
+
     @Test func changePasswordReplacesTheOldOne() async throws {
         let world = try TestWorld()
         try await world.setUp()

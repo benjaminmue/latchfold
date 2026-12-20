@@ -36,6 +36,8 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
     /// Ordner, deren Aushängen scheitert, als hielte ein Programm eine Datei offen.
     let busyFolders = Shared<Set<String>>([])
     let mounted = Shared<Set<String>>([])
+    /// Ordner, deren Volume gelöst ist, während das Gerät des Images noch am System hängt.
+    let attachedOnly = Shared<Set<String>>([])
     let lockError = Shared<(any Error)?>(nil)
     let recoveryReports = Shared<[RecoveryReport]>([])
     let relockCount = Shared(0)
@@ -60,15 +62,29 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
 
     func unlock(package: VaultPackage, folderKey: FolderKey) throws -> URL {
         try package.readHeader().requireOwnKey(folderKey)
+        if mounted.value.contains(package.folder.path) { throw VaultError.alreadyUnlocked }
+        attachedOnly.update { $0.remove(package.folder.path) }
         try FileManager.default.moveItem(at: content(of: package), to: package.folder)
         mounted.update { $0.insert(package.folder.path) }
         return package.folder
     }
 
+    /// Wie ein Auswerfen von aussen: der Ordner ist weg. Mit `keepingDevice` hängt das Gerät
+    /// des Images weiter am System.
+    func unmountExternally(_ package: VaultPackage, keepingDevice: Bool) throws {
+        try FileManager.default.moveItem(at: package.folder, to: content(of: package))
+        mounted.update { $0.remove(package.folder.path) }
+        if keepingDevice {
+            attachedOnly.update { $0.insert(package.folder.path) }
+        }
+    }
+
     func relock(package: VaultPackage) throws {
         relockCount.update { $0 += 1 }
-        guard mounted.value.contains(package.folder.path) else { return }
+        guard isUnlocked(package) else { return }
         if busyFolders.value.contains(package.folder.path) { throw DiskImageError.inUse }
+        attachedOnly.update { $0.remove(package.folder.path) }
+        guard mounted.value.contains(package.folder.path) else { return }
         try FileManager.default.moveItem(at: package.folder, to: content(of: package))
         mounted.update { $0.remove(package.folder.path) }
     }
@@ -90,6 +106,10 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
     }
 
     func isUnlocked(_ package: VaultPackage) -> Bool {
+        isMounted(package) || attachedOnly.value.contains(package.folder.path)
+    }
+
+    func isMounted(_ package: VaultPackage) -> Bool {
         mounted.value.contains(package.folder.path)
     }
 

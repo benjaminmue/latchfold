@@ -300,6 +300,7 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
 /// am System hängen bleiben.
 @Suite struct PartialDetachTests {
     private let mountpoint = URL(fileURLWithPath: "/tmp/x/Tax 2026")
+    private let image = URL(fileURLWithPath: "/tmp/x/Tax 2026.latchfold/data.sparsebundle")
 
     private static func listing(device: String, mountpoint: String) -> String {
         """
@@ -319,7 +320,11 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
 
     @Test func readsDevicesAndMountpointsFromTheListing() {
         let attached = AttachedImages(listing: Self.listing(device: "/dev/disk7", mountpoint: "/tmp/x/Tax 2026"))
-        #expect(attached.images == [.init(device: "/dev/disk7", mountpoints: ["/tmp/x/Tax 2026"])])
+        #expect(attached.images == [.init(
+            path: "/tmp/x/Tax 2026.latchfold/data.sparsebundle", device: "/dev/disk7", mountpoints: ["/tmp/x/Tax 2026"]
+        )])
+        #expect(attached.device(ofImage: image) == "/dev/disk7")
+        #expect(attached.device(ofImage: URL(fileURLWithPath: "/tmp/other.sparsebundle")) == nil)
         #expect(attached.device(mountedAt: mountpoint) == "/dev/disk7")
         #expect(attached.device(mountedAt: URL(fileURLWithPath: "/tmp/x/Other")) == nil)
         #expect(AttachedImages(listing: "").images.isEmpty)
@@ -365,6 +370,23 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
         let runner = runner(listed: false)
         #expect(throws: DiskImageError.inUse) { try HdiutilImageTool(runner: runner).detach(mountpoint: mountpoint) }
         #expect(runner.commands.count == 2)
+    }
+
+    /// Ein Gerät, das von einem früheren Versuch noch hängt, wird über sein Image gefunden.
+    @Test func leftoverDeviceIsFoundByItsImageAndDetached() throws {
+        let attached = runner()
+        #expect(HdiutilImageTool(runner: attached).isAttached(image: image))
+        try HdiutilImageTool(runner: attached).detachDevice(ofImage: image)
+        #expect(attached.commands.last == Command(executable: "/usr/bin/hdiutil", arguments: ["detach", "/dev/disk7"]))
+
+        let busy = runner(ejectExitCode: 16)
+        #expect(throws: DiskImageError.inUse) { try HdiutilImageTool(runner: busy).detachDevice(ofImage: image) }
+
+        // Hängt nichts, geschieht nichts.
+        let nothing = runner(listed: false)
+        #expect(!HdiutilImageTool(runner: nothing).isAttached(image: image))
+        try HdiutilImageTool(runner: nothing).detachDevice(ofImage: image)
+        #expect(nothing.commands.count == 2)
     }
 
     /// Mit echten Images: das Aushängen wird durch ein blosses Lösen des Volumes ersetzt und

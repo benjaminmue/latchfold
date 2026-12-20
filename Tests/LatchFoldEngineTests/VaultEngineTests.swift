@@ -219,6 +219,41 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
+    /// Jemand löst nur das Volume: der Ordner ist weg, das entschlüsselte Gerät hängt noch.
+    /// Das gilt weiter als entsperrt, und Sperren hängt das Gerät ab.
+    @Test(arguments: ToolKind.allCases)
+    func attachedDeviceWithoutVolumeCountsAsUnlocked(kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine(images: kind.tool)
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            let unmountVolumeOnly = Command(executable: "/usr/sbin/diskutil", arguments: ["unmount", folder.path])
+
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(try ProcessCommandRunner().run(unmountVolumeOnly).exitCode == 0)
+            #expect(!engine.isMounted(package) && engine.isUnlocked(package))
+
+            // Entsperren aus dieser Lage hängt das alte Gerät ab und beginnt neu.
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(engine.isMounted(package))
+            #expect(try contents(of: folder) == original)
+
+            #expect(try ProcessCommandRunner().run(unmountVolumeOnly).exitCode == 0)
+            try engine.relock(package: package)
+            #expect(!engine.isUnlocked(package) && !exists(folder))
+            #expect(try !isHidden(package.url))
+
+            // Auch beim Vernichten bleibt kein Gerät zurück.
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(try ProcessCommandRunner().run(unmountVolumeOnly).exitCode == 0)
+            try engine.destroy(package: package)
+            #expect(!kind.tool.isAttached(image: package.url.appendingPathComponent("data.sparsebundle")))
+            #expect(!exists(package.url))
+        }
+    }
+
     /// Nach einem Neustart ist nichts mehr eingehängt, das Paket aber noch ausgeblendet.
     @Test func relockWithoutMountOnlyCleansUp() throws {
         try withSandbox { sandbox in
