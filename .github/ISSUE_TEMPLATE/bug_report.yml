@@ -1,0 +1,110 @@
+name: Bug report
+description: Something does not work as described
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Security problems do not belong here: please use [private vulnerability reporting](https://github.com/benjaminmue/latchfold/security/advisories/new).
+
+        Never paste passwords, recovery codes or private file names.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: This is not one of the documented [limits](https://github.com/benjaminmue/latchfold#limits).
+          required: true
+        - label: This report contains no password, no recovery code and no private data.
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Ideally with a throwaway test folder.
+      placeholder: |
+        1. Right-click a folder and choose "Lock with LatchFold..."
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Locking a folder
+        - Unlocking (password)
+        - Unlocking (Touch ID)
+        - Recovery codes
+        - Auto-lock
+        - Wrong-password policy
+        - Finder menu, icon or badge
+        - Settings window
+        - Updates
+        - Installation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: LatchFold version
+      placeholder: "for example 1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: "for example 15.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: mac
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel with T2 chip
+        - Intel without T2 chip
+    validations:
+      required: true
+  - type: dropdown
+    id: location
+    attributes:
+      label: Where is the folder?
+      options:
+        - Internal disk
+        - External disk
+        - iCloud Drive, Dropbox, OneDrive or Google Drive
+        - Network share
+        - Not folder-specific
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Is any data missing or unreachable?
+      description: Data loss reports are handled first.
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages or screenshots
+      description: The exact text of an error message helps. Check screenshots for private file names first.
+    validations:
+      required: false
