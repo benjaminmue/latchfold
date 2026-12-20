@@ -47,6 +47,13 @@ public struct DiskutilImageTool: DiskImageTool {
         )
     }
 
+    public func resize(image: URL, capacityBytes: Int64, passphrase: String) throws {
+        try run(
+            ["image", "resize", "--stdinpass", "--size", DiskImageTools.sizeArgument(forBytes: capacityBytes), image.path],
+            passphrase: passphrase
+        )
+    }
+
     public func detach(mountpoint: URL) throws {
         try detachCompletely(mountpoint: mountpoint) {
             try run(["eject", mountpoint.path], passphrase: nil)

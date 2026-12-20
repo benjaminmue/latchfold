@@ -81,6 +81,60 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
+    /// Ein Image, das mehr als zur Hälfte gefüllt ist, wächst beim Entsperren auf das Doppelte.
+    @Test(arguments: ToolKind.allCases)
+    func mostlyFullImageGrowsOnUnlock(kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let megabyte: Int64 = 1 << 20
+            // Eine Disk von 256 MiB: so klein wird auch das Image.
+            let small = sandbox.engine(images: kind.tool, space: FixedSpace(available: 256 * megabyte, total: 256 * megabyte))
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+            let package = try small.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            func capacity() throws -> Int64 { try SystemVolumeSpace().space(at: folder).totalBytes }
+
+            // Halb leer: es bleibt, wie es ist.
+            try small.unlock(package: package, folderKey: vault.folderKey)
+            let before = try capacity()
+            #expect(before <= 256 * megabyte)
+            try small.relock(package: package)
+
+            // Fast voll gemeldet, auf einer Disk von 1 GiB: verdoppelt.
+            let full = sandbox.engine(images: kind.tool, space: SpaceByPath(
+                mountpoint: folder,
+                image: VolumeSpace(availableBytes: megabyte, totalBytes: 256 * megabyte),
+                host: VolumeSpace(availableBytes: 1 << 30, totalBytes: 1 << 30)
+            ))
+            try full.unlock(package: package, folderKey: vault.folderKey)
+            #expect(try capacity() > before + 200 * megabyte)
+            #expect(try contents(of: folder) == original)
+            try full.relock(package: package)
+        }
+    }
+
+    /// Scheitert das Vergrössern, ist der Ordner trotzdem entsperrt und unverändert.
+    @Test func failedGrowthStillUnlocks() throws {
+        try withSandbox { sandbox in
+            let megabyte: Int64 = 1 << 20
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+            let package = try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            let tool = ResizeRefusingTool()
+            let engine = sandbox.engine(images: tool, space: SpaceByPath(
+                mountpoint: folder,
+                image: VolumeSpace(availableBytes: megabyte, totalBytes: 256 * megabyte),
+                host: VolumeSpace(availableBytes: 1 << 30, totalBytes: 1 << 30)
+            ))
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(tool.resizeRequests.value == [512 * megabyte])
+            #expect(engine.isUnlocked(package))
+            #expect(try contents(of: folder) == original)
+            try engine.relock(package: package)
+        }
+    }
+
     /// Solange ein Prozess eine Datei offen hält, wird nicht gesperrt und nichts erzwungen.
     @Test func relockFailsWhileAFileIsOpen() throws {
         try withSandbox { sandbox in
@@ -399,6 +453,11 @@ private func visibleNames(in directory: URL) throws -> [String] {
             let plan = try sandbox.engine(space: FixedSpace(available: 1 << 30, total: 1 << 30))
                 .prepareLock(of: folder, header: vault.header, folderKey: vault.folderKey)
             #expect(plan.imageCapacityBytes == 1 << 30)
+            let roomy = try VaultEngine(
+                images: DiskImageTools.preferred(), journalDirectory: sandbox.url("other-journal"),
+                space: FixedSpace(available: 1 << 39, total: 1 << 40)
+            ).prepareLock(of: folder, header: vault.header, folderKey: vault.folderKey)
+            #expect(roomy.imageCapacityBytes == SpaceRequirement.minimumImageCapacityBytes)
             #expect(plan.entry == JournalEntry(id: plan.entry.id, operation: .lock, package: VaultPackage(protecting: folder)))
             #expect(try VaultJournal(directory: sandbox.journalDirectory).pendingFiles().count == 1)
         }

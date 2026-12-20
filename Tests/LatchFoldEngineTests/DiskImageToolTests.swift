@@ -93,7 +93,8 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
             executable: "/usr/bin/hdiutil",
             arguments: [
                 "create", "-type", "SPARSEBUNDLE", "-encryption", "AES-256", "-stdinpass", "-fs", "APFS",
-                "-size", "3m", "-volname", "Tax 2026", "/tmp/x/data.sparsebundle",
+                "-size", "3m", "-volname", "Tax 2026", "-imagekey", "sparse-band-size=2048",
+                "/tmp/x/data.sparsebundle",
             ],
             input: terminatedPassphrase
         )])
@@ -108,6 +109,16 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
                 "attach", "/tmp/x/data.sparsebundle", "-mountpoint", "/tmp/x/Tax 2026",
                 "-nobrowse", "-owners", "on", "-stdinpass",
             ],
+            input: terminatedPassphrase
+        )])
+        expectNoSecretInArguments(runner.commands)
+    }
+
+    @Test func resize() throws {
+        try tool.resize(image: image, capacityBytes: 5 << 20, passphrase: passphrase)
+        #expect(runner.commands == [Command(
+            executable: "/usr/bin/hdiutil",
+            arguments: ["resize", "-size", "5m", "-stdinpass", "/tmp/x/data.sparsebundle"],
             input: terminatedPassphrase
         )])
         expectNoSecretInArguments(runner.commands)
@@ -230,6 +241,17 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
                 "image", "attach", "--stdinpass", "--nobrowse", "--mountPoint", "/tmp/x/Tax 2026",
                 "--mountOptions", "owners", "/tmp/x/data.sparsebundle",
             ],
+            input: Data(passphrase.utf8)
+        )])
+        expectNoSecretInArguments(runner.commands)
+    }
+
+    @Test func resize() throws {
+        let runner = ScriptedRunner()
+        try DiskutilImageTool(runner: runner).resize(image: image, capacityBytes: 5 << 20, passphrase: passphrase)
+        #expect(runner.commands == [Command(
+            executable: "/usr/sbin/diskutil",
+            arguments: ["image", "resize", "--stdinpass", "--size", "5m", "/tmp/x/data.sparsebundle"],
             input: Data(passphrase.utf8)
         )])
         expectNoSecretInArguments(runner.commands)

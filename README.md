@@ -47,6 +47,7 @@ LatchFold is honest about what it cannot do.
 - **An unlocked folder is readable** by anything running under your user account until it locks again.
 - **No password and no recovery codes means no data.** There is no back door and no reset.
 - **Folders inside iCloud Drive, Dropbox, OneDrive or Google Drive.** A sync client may upload files while a folder is unlocked, and a locked folder syncs as an opaque bundle. LatchFold detects these locations and warns before locking.
+- **A locked folder is never smaller than about 5 MB on disk.** The encrypted image carries its own APFS file system. Finder reports a larger "size" next to the smaller "on disk" value, because the image is stored in sparse band files; the on-disk value is what counts, and it is what LatchFold's settings show. A new image holds twice the folder's content, at least 16 GB. When it is more than half full, it doubles the next time the folder is unlocked, up to the size of the disk.
 - **Touch ID needs a Mac with a Secure Enclave** (Apple silicon, or Intel with a T2 chip).
 - **Builds are not notarized yet.** They are ad-hoc signed, because there is no Apple Developer account behind the project so far.
 

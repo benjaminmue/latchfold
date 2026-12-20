@@ -24,6 +24,8 @@ public protocol DiskImageTool: Sendable {
     /// Hängt das Volume am Ordner `mountpoint` ein, ohne dass Finder es als Laufwerk zeigt.
     /// Besitzer und Rechte der Dateien gelten wie auf der Systemdisk.
     func attach(image: URL, mountpoint: URL, passphrase: String) throws
+    /// Vergrössert ein nicht eingehängtes Image samt seinem Dateisystem.
+    func resize(image: URL, capacityBytes: Int64, passphrase: String) throws
     /// Hängt aus, ohne zu erzwingen. Wirft `DiskImageError.inUse`, solange etwas offen ist.
     func detach(mountpoint: URL) throws
 }

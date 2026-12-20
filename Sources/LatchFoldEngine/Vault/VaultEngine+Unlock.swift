@@ -27,6 +27,7 @@ extension VaultEngine {
         try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
         do {
             try images.attach(image: package.image, mountpoint: mountpoint, passphrase: folderKey.hexPassphrase)
+            try growIfMostlyFull(package, passphrase: folderKey.hexPassphrase)
             try alignVolumeName(at: mountpoint, with: package.displayName)
             try setHidden(true, package.url)
         } catch {
@@ -47,6 +48,20 @@ extension VaultEngine {
         }
         try setHidden(false, package.url)
         try removeLeftoverDirectory(package.folder)
+    }
+
+    /// Neue Images sind klein, damit ein Ordner mit wenig Inhalt wenig Platz belegt. Ist das
+    /// Volume mehr als zur Hälfte gefüllt, wird es hier verdoppelt. Das geht nur ausgehängt und
+    /// nur mit dem Schlüssel, also genau beim Entsperren.
+    private func growIfMostlyFull(_ package: VaultPackage, passphrase: String) throws {
+        let mountpoint = package.folder
+        guard let capacity = SpaceRequirement.grownCapacity(
+            of: try space.space(at: mountpoint), on: try space.space(at: package.url)
+        ) else { return }
+        try images.detach(mountpoint: mountpoint)
+        // Scheitert das Vergrössern, bleibt das Image, wie es war, und wird wieder eingehängt.
+        try? images.resize(image: package.image, capacityBytes: capacity, passphrase: passphrase)
+        try images.attach(image: package.image, mountpoint: mountpoint, passphrase: passphrase)
     }
 
     /// Wurde das Paket im gesperrten Zustand umbenannt, trägt das Volume noch den alten Namen.

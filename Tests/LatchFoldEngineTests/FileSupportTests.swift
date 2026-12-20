@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import Testing
 @testable import LatchFoldEngine
 
@@ -275,6 +276,22 @@ import Testing
         }
     }
 
+    /// Das Ordner-Icon des Systems landet ohne seine grössten Bilder im Volume.
+    @Test func systemIconIsInstalledWithoutItsLargestImages() throws {
+        try withSandbox { sandbox in
+            try VolumeRoot.installIcon(VaultEngine.systemFolderIcon, at: sandbox.root)
+            let installed = sandbox.url(".VolumeIcon.icns")
+            let source = try #require(CGImageSourceCreateWithURL(installed as CFURL, nil))
+            let widths = (0 ..< CGImageSourceGetCount(source)).compactMap {
+                CGImageSourceCreateImageAtIndex(source, $0, nil)?.width
+            }
+            #expect(widths.max() == VolumeRoot.iconMaxPixels && widths.count > 1)
+            let size = { (url: URL) in try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0 }
+            #expect(try size(installed) > 0 && size(installed) < size(VaultEngine.systemFolderIcon) / 2)
+            #expect(FinderInfo.hasCustomIcon(at: sandbox.root))
+        }
+    }
+
     @Test func missingIconIsReported() throws {
         try withSandbox { sandbox in
             #expect(throws: (any Error).self) { try VolumeRoot.installIcon(sandbox.url("missing.icns"), at: sandbox.root) }
@@ -393,11 +410,25 @@ import Testing
     }
 
     /// Das Image fasst so viel wie die Disk, mindestens aber seinen Inhalt.
-    @Test func imageCapacityIsTheDiskUnlessContentIsLarger() {
+    /// Klein anfangen: doppelter Bedarf, mindestens 16 GiB, höchstens die Disk, nie unter dem Bedarf.
+    @Test func imageCapacityStartsSmall() {
+        let large = VolumeSpace(availableBytes: 1 << 39, totalBytes: 1 << 40)
         let small = VolumeSpace(availableBytes: 0, totalBytes: 1_000)
-        let large = VolumeSpace(availableBytes: 0, totalBytes: 1 << 40)
-        #expect(SpaceRequirement.imageCapacity(holdingBytes: 0, on: large) == 1 << 40)
-        #expect(SpaceRequirement.imageCapacity(holdingBytes: 2_000, on: small) == 2_200 + 67_108_864)
+        let overhead = SpaceRequirement.imageOverheadBytes
+        #expect(SpaceRequirement.minimumImageCapacityBytes == 16 << 30)
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 0, on: large) == 16 << 30)
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 100 << 30, on: large) == 2 * ((110 << 30) + overhead))
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 800 << 30, on: large) == 1 << 40)
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 2_000, on: small) == 2_200 + overhead)
+    }
+
+    /// Mehr als halb voll verdoppelt, bis zur Grösse der Disk.
+    @Test func imageGrowsWhenMoreThanHalfFull() {
+        let host = VolumeSpace(availableBytes: 0, totalBytes: 100)
+        #expect(SpaceRequirement.grownCapacity(of: VolumeSpace(availableBytes: 20, totalBytes: 40), on: host) == nil)
+        #expect(SpaceRequirement.grownCapacity(of: VolumeSpace(availableBytes: 19, totalBytes: 40), on: host) == 80)
+        #expect(SpaceRequirement.grownCapacity(of: VolumeSpace(availableBytes: 1, totalBytes: 60), on: host) == 100)
+        #expect(SpaceRequirement.grownCapacity(of: VolumeSpace(availableBytes: 1, totalBytes: 100), on: host) == nil)
     }
 
     @Test func requirementBoundary() throws {

@@ -190,6 +190,54 @@ struct FixedSpace: VolumeSpaceProviding {
     }
 }
 
+/// Meldet für den Einhängepunkt den Platz im Image und für alles andere den der Disk.
+struct SpaceByPath: VolumeSpaceProviding {
+    let mountpoint: URL
+    let image: VolumeSpace
+    let host: VolumeSpace
+
+    func space(at url: URL) throws -> VolumeSpace {
+        url.path == mountpoint.path ? image : host
+    }
+}
+
+/// Das Werkzeug dieses Systems, nur das Vergrössern scheitert.
+final class ResizeRefusingTool: DiskImageTool, @unchecked Sendable {
+    private let inner = DiskImageTools.preferred()
+    let resizeRequests = Recorded<Int64>()
+
+    var runner: any CommandRunning { inner.runner }
+
+    func create(image: URL, capacityBytes: Int64, volumeName: String, passphrase: String) throws {
+        try inner.create(image: image, capacityBytes: capacityBytes, volumeName: volumeName, passphrase: passphrase)
+    }
+
+    func attach(image: URL, mountpoint: URL, passphrase: String) throws {
+        try inner.attach(image: image, mountpoint: mountpoint, passphrase: passphrase)
+    }
+
+    func resize(image: URL, capacityBytes: Int64, passphrase: String) throws {
+        resizeRequests.append(capacityBytes)
+        throw DiskImageError.unexpectedOutput(tool: "resize")
+    }
+
+    func detach(mountpoint: URL) throws {
+        try inner.detach(mountpoint: mountpoint)
+    }
+}
+
+/// Liste, die ein Test und eine Attrappe teilen.
+final class Recorded<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Value] = []
+
+    var value: [Value] { lock.withLock { stored } }
+
+    func append(_ element: Value) {
+        lock.withLock { stored.append(element) }
+    }
+}
+
 /// Beide Wege zu einem Disk-Image, für Tests, die mit jedem laufen.
 enum ToolKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case diskutil

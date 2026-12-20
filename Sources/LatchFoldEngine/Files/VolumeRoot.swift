@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// Pfad, wie der Kernel ihn führt: ohne symbolische Links, also `/private/var` statt `/var`.
 enum CanonicalPath {
@@ -61,13 +62,36 @@ enum VolumeRoot {
     /// Name der Datei, in der Finder das eigene Icon eines gewöhnlichen Ordners ablegt.
     private static let folderIconFileName = "Icon\r"
 
+    /// Grösste Kantenlänge der Bilder im Icon des Volumes, in Pixeln. Das Ordner-Icon des
+    /// Systems bringt Bilder bis 1024 Pixel mit und ist 2.8 MB gross. Bis 512 Pixel sind es
+    /// 0.6 MB, und so viel belegt das Icon in jedem Image.
+    static let iconMaxPixels = 512
+
     /// Gibt dem Volume das Icon aus `icon`. Ohne das zeigt Finder den entsperrten Ordner als
     /// Laufwerk. Das Icon liegt im verschlüsselten Image und bleibt über das Aushängen erhalten.
     static func installIcon(_ icon: URL, at root: URL) throws {
         let target = root.appendingPathComponent(iconFileName)
         try? FileManager.default.removeItem(at: target)
-        try FileManager.default.copyItem(at: icon, to: target)
+        // Was sich nicht als Icon mit mehreren Bildern lesen lässt, wird unverändert kopiert.
+        if !writeReducedIcon(from: icon, to: target) {
+            try FileManager.default.copyItem(at: icon, to: target)
+        }
         try FinderInfo.setHasCustomIcon(true, at: root)
+    }
+
+    /// Schreibt das Icon ohne die Bilder über `iconMaxPixels`. `false`, wenn das nicht geht.
+    private static func writeReducedIcon(from icon: URL, to target: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(icon as CFURL, nil) else { return false }
+        let images = (0 ..< CGImageSourceGetCount(source))
+            .compactMap { CGImageSourceCreateImageAtIndex(source, $0, nil) }
+            .filter { $0.width <= iconMaxPixels }
+        guard !images.isEmpty,
+              let destination = CGImageDestinationCreateWithURL(
+                  target as CFURL, "com.apple.icns" as CFString, images.count, nil
+              )
+        else { return false }
+        images.forEach { CGImageDestinationAddImage(destination, $0, nil) }
+        return CGImageDestinationFinalize(destination)
     }
 
     /// Entfernt aus einer Kopie des Volumes alles, was nur zum Volume gehört.

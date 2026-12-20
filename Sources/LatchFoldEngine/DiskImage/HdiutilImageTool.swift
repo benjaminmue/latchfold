@@ -5,6 +5,10 @@ public struct HdiutilImageTool: DiskImageTool {
     /// Exit-Code von `hdiutil detach`, solange ein Prozess das Volume benutzt (EBUSY).
     static let busyExitCode: Int32 = 16
 
+    /// Grösse eines Bands in Sektoren zu 512 Byte, also 1 MiB. `hdiutil` belegt jedes berührte
+    /// Band ganz. Mit der Vorgabe von 8 MiB belegt ein leeres Image rund 30 MB, so rund 10 MB.
+    static let bandSizeSectors = 2048
+
     public let runner: any CommandRunning
 
     public init(runner: any CommandRunning = ProcessCommandRunner()) {
@@ -15,7 +19,8 @@ public struct HdiutilImageTool: DiskImageTool {
         try run(
             [
                 "create", "-type", "SPARSEBUNDLE", "-encryption", "AES-256", "-stdinpass", "-fs", "APFS",
-                "-size", DiskImageTools.sizeArgument(forBytes: capacityBytes), "-volname", volumeName, image.path,
+                "-size", DiskImageTools.sizeArgument(forBytes: capacityBytes), "-volname", volumeName,
+                "-imagekey", "sparse-band-size=\(Self.bandSizeSectors)", image.path,
             ],
             passphrase: passphrase
         )
@@ -24,6 +29,13 @@ public struct HdiutilImageTool: DiskImageTool {
     public func attach(image: URL, mountpoint: URL, passphrase: String) throws {
         try run(
             ["attach", image.path, "-mountpoint", mountpoint.path, "-nobrowse", "-owners", "on", "-stdinpass"],
+            passphrase: passphrase
+        )
+    }
+
+    public func resize(image: URL, capacityBytes: Int64, passphrase: String) throws {
+        try run(
+            ["resize", "-size", DiskImageTools.sizeArgument(forBytes: capacityBytes), "-stdinpass", image.path],
             passphrase: passphrase
         )
     }

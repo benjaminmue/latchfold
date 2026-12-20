@@ -42,12 +42,22 @@ import Testing
 }
 
 @Suite struct DirectorySizeTests {
-    @Test func sumsFilesBelowADirectory() throws {
+    @Test func sumsTheAllocatedSpaceBelowADirectory() throws {
         let world = try TestWorld()
         let folder = try world.makeFolder()
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
-        try Data(repeating: 1, count: 1000).write(to: folder.appendingPathComponent("sub/b.bin"))
-        #expect(DirectorySize.bytes(at: folder) == 1006)
+        try Data(repeating: 1, count: 100_000).write(to: folder.appendingPathComponent("sub/b.bin"))
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("link"), withDestinationURL: folder.appendingPathComponent("sub/b.bin")
+        )
+        let dense = DirectorySize.bytes(at: folder)
+        #expect(dense >= 100_006 && dense < 200_000)
+
+        // Eine Datei mit Lücke zählt mit dem, was sie belegt, nicht mit ihrer Länge.
+        let sparse = try FileHandle(forWritingTo: folder.appendingPathComponent("a.txt"))
+        try sparse.truncate(atOffset: 64 << 20)
+        try sparse.close()
+        #expect(DirectorySize.bytes(at: folder) < 1 << 20)
         #expect(DirectorySize.bytes(at: folder.appendingPathComponent("missing")) == 0)
     }
 }
