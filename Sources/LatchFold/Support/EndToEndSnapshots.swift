@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import LatchFoldAppKit
+    import LatchFoldEngine
     import SwiftUI
 
     /// Zeichnet jedes Fenster der App in eine PNG-Datei, ohne etwas auf dem Bildschirm zu zeigen.
@@ -58,6 +59,23 @@
             panel.password = password + " wrong"
             await panel.submit()
             await capture("panel-wrong-password", FolderPanelView(model: panel) {})
+            // Das Volume von aussen löschen, wie "Volume löschen" im Finder es tut: die Warnung
+            // erscheint beim nächsten Entsperren, und erst die Bestätigung öffnet.
+            panel.password = password
+            await panel.submit()
+            let erase = Command(
+                executable: "/usr/sbin/diskutil", arguments: ["eraseVolume", "APFS", "Erased", locked.path]
+            )
+            _ = try ProcessCommandRunner().run(erase)
+            _ = try await service.lockNow(folder: locked.id)
+            let replaced = FolderPanelModel(purpose: .open, folder: locked, offersTouchID: false, service: service)
+            replaced.password = password
+            await replaced.submit()
+            await capture("panel-replaced-volume", FolderPanelView(model: replaced) {})
+            await replaced.openReplacedVolume()
+            _ = try await service.lockNow(folder: locked.id)
+            guard replaced.openedFolder != nil else { return "the replaced volume did not open: \(replaced.phase)" }
+
             let remove = FolderPanelModel(purpose: .removeProtection, folder: locked, offersTouchID: false, service: service)
             remove.usesRecoveryCode = true
             await capture("panel-remove-protection", FolderPanelView(model: remove) {})

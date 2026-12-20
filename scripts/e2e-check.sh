@@ -252,8 +252,8 @@ hook remove-protection "$FOLDER"
 
 if [[ $with_snapshots == 1 ]]; then
     step "snapshots of every window"
-    rm -rf dist/snapshots
     for language in en de; do
+        rm -rf "dist/snapshots/$language"
         snapshot_work="$WORK/snapshots-$language"
         mkdir -p "$snapshot_work" "dist/snapshots"
         LATCHFOLD_E2E_STORAGE="$snapshot_work/support" hook snapshots "$snapshot_work" -AppleLanguages "($language)"
