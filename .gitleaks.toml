@@ -1,0 +1,14 @@
+# gitleaks configuration: the default rules, plus one narrow exception.
+[extend]
+useDefault = true
+
+# Known answers for Argon2id: keys derived from the public test passwords and salts next to
+# them in the same file. They are test vectors, not credentials. Excepted is only a line of
+# the form keyHex: "<64 hex digits>" in that one file.
+[[allowlists]]
+description = "Argon2id known-answer test vectors"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''Tests/LatchFoldCryptoTests/Argon2idKeyDerivationTests\.swift$''']
+regexTarget = "line"
+regexes = ['''^\s*keyHex: "[0-9a-f]{64}"$''']
