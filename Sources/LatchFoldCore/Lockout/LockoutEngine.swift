@@ -1,6 +1,6 @@
 import Foundation
 
-/// Zählerstand eines Ordners. Wird später ausserhalb des Pakets gespeichert.
+/// Zählerstand eines Ordners. Gespeichert im Register, siehe `RegisteredFolder.lockout`.
 public struct LockoutState: Codable, Equatable, Sendable {
     /// Stufe, in der gerade gezählt wird. Steigt mit jeder Sperre.
     public var stageIndex: Int

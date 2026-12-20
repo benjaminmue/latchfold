@@ -1,77 +1,105 @@
 #!/bin/bash
-# Test and coverage gate for LatchFoldCore.
+# Test and coverage gate for all LatchFold library targets.
 #
 # Runs the test suite with coverage and fails unless
 #   - every test passes,
-#   - function coverage of Sources/LatchFoldCore is 100 %,
-#   - line coverage of Sources/LatchFoldCore is at least 95 %.
+#   - no disk image of the engine tests is left attached,
+#   - every directory under Sources/ is a target listed below,
+#   - per target: function coverage is 100 % and line coverage is at least 95 %.
+#
+# There is no allowlist: every function runs in automation. The one thing that cannot,
+# unwrapping with a Touch ID bound key, is a CryptoKit call and no function of this package
+# (see scripts/owner-test-touchid.sh).
 #
 # Usage: scripts/check-coverage.sh
 set -euo pipefail
 
-readonly SOURCE_DIR="Sources/LatchFoldCore"
+readonly TARGETS=(LatchFoldCore LatchFoldCrypto LatchFoldEngine)
 readonly MIN_FUNCTION_PERCENT=100
 readonly MIN_LINE_PERCENT=95
+# Name prefix of the temporary folders the engine tests mount their images in.
+readonly TEST_IMAGE_MARKER="latchfold-engine-tests-"
 
 cd "$(dirname "$0")/.."
 
 command -v jq >/dev/null || { echo "error: jq is required" >&2; exit 2; }
 
+# A target that is missing from TARGETS would escape the gate without anyone noticing.
+for directory in Sources/*/; do
+    name="$(basename "$directory")"
+    [[ " ${TARGETS[*]} " == *" $name "* ]] || { echo "error: Sources/$name is not covered by this gate" >&2; exit 2; }
+done
+
 # A failing test makes swift test exit non-zero, and set -e stops the script right here.
 swift test --enable-code-coverage
+
+if hdiutil info | grep -F "$TEST_IMAGE_MARKER" >&2; then
+    echo "FAIL: the tests left a disk image attached (listed above)." >&2
+    exit 1
+fi
 
 report="$(swift test --show-codecov-path)"
 [[ -s "$report" ]] || { echo "error: coverage report not found at $report" >&2; exit 2; }
 
-# One row per source file: path, functions covered/total, lines covered/total.
-rows="$(jq -r --arg dir "/$SOURCE_DIR/" '
-    .data[0].files[]
-    | select(.filename | contains($dir))
-    | [ (.filename | split($dir)[1]),
-        .summary.functions.covered, .summary.functions.count,
-        .summary.lines.covered, .summary.lines.count ]
-    | @tsv' "$report" | sort)"
+# Prints the table of one target and returns non-zero if it misses a threshold.
+check_target() {
+    local target="$1" dir="Sources/$1" rows
+    local fn_covered fn_total line_covered line_total fn_percent line_percent result=0
 
-# An empty selection would otherwise read as "nothing uncovered".
-[[ -n "$rows" ]] || { echo "error: no files under $SOURCE_DIR in the coverage report" >&2; exit 2; }
+    # One row per source file: path, functions covered/total, lines covered/total.
+    rows="$(jq -r --arg dir "/$dir/" '
+        .data[0].files[]
+        | select(.filename | contains($dir))
+        | [ (.filename | split($dir)[1]),
+            .summary.functions.covered, .summary.functions.count,
+            .summary.lines.covered, .summary.lines.count ]
+        | @tsv' "$report" | sort)"
 
-echo
-printf '%-40s %12s %12s\n' "File" "Functions" "Lines"
-printf '%-40s %12s %12s\n' "----" "---------" "-----"
-while IFS=$'\t' read -r file fn_covered fn_total line_covered line_total; do
-    printf '%-40s %12s %12s\n' "$file" "$fn_covered/$fn_total" "$line_covered/$line_total"
-done <<<"$rows"
+    # An empty selection would otherwise read as "nothing uncovered".
+    [[ -n "$rows" ]] || { echo "error: no files under $dir in the coverage report" >&2; exit 2; }
 
-read -r fn_covered fn_total line_covered line_total < <(
-    awk -F'\t' '{ fc += $2; ft += $3; lc += $4; lt += $5 } END { print fc, ft, lc, lt }' <<<"$rows"
-)
-(( fn_total > 0 && line_total > 0 )) || { echo "error: coverage report contains no functions or lines" >&2; exit 2; }
+    echo
+    printf '%-52s %12s %12s\n' "$target" "Functions" "Lines"
+    printf '%-52s %12s %12s\n' "----" "---------" "-----"
+    while IFS=$'\t' read -r file fn_covered fn_total line_covered line_total; do
+        printf '%-52s %12s %12s\n' "$file" "$fn_covered/$fn_total" "$line_covered/$line_total"
+    done <<<"$rows"
 
-fn_percent="$(awk -v c="$fn_covered" -v t="$fn_total" 'BEGIN { printf "%.2f", c * 100 / t }')"
-line_percent="$(awk -v c="$line_covered" -v t="$line_total" 'BEGIN { printf "%.2f", c * 100 / t }')"
+    read -r fn_covered fn_total line_covered line_total < <(
+        awk -F'\t' '{ fc += $2; ft += $3; lc += $4; lt += $5 } END { print fc, ft, lc, lt }' <<<"$rows"
+    )
+    (( fn_total > 0 && line_total > 0 )) || { echo "error: $target has no functions or lines in the report" >&2; exit 2; }
 
-printf '%-40s %12s %12s\n' "----" "---------" "-----"
-printf '%-40s %12s %12s\n' "Total" "$fn_covered/$fn_total" "$line_covered/$line_total"
-printf '%-40s %11s%% %11s%%\n' "" "$fn_percent" "$line_percent"
-echo
+    fn_percent="$(awk -v c="$fn_covered" -v t="$fn_total" 'BEGIN { printf "%.2f", c * 100 / t }')"
+    line_percent="$(awk -v c="$line_covered" -v t="$line_total" 'BEGIN { printf "%.2f", c * 100 / t }')"
+
+    printf '%-52s %12s %12s\n' "----" "---------" "-----"
+    printf '%-52s %12s %12s\n' "Total" "$fn_covered/$fn_total" "$line_covered/$line_total"
+    printf '%-52s %11s%% %11s%%\n' "" "$fn_percent" "$line_percent"
+
+    # Integer comparison on the raw counts, so rounding can never turn 99.99 % into a pass.
+    if (( fn_covered * 100 < fn_total * MIN_FUNCTION_PERCENT )); then
+        echo "FAIL: $target function coverage $fn_percent % is below $MIN_FUNCTION_PERCENT %. Uncovered functions:" >&2
+        jq -r --arg dir "/$dir/" '
+            .data[0].functions[]
+            | select(.count == 0)
+            | select(.filenames[0] | contains($dir))
+            | "  \(.filenames[0] | split($dir)[1]):\(.regions[0][0])  \(.name)"' "$report" | sort -u >&2
+        result=1
+    fi
+
+    if (( line_covered * 100 < line_total * MIN_LINE_PERCENT )); then
+        echo "FAIL: $target line coverage $line_percent % is below $MIN_LINE_PERCENT %." >&2
+        result=1
+    fi
+
+    (( result == 0 )) && echo "OK: $target function coverage $fn_percent %, line coverage $line_percent %."
+    return "$result"
+}
 
 status=0
-
-# Integer comparison on the raw counts, so rounding can never turn 99.99 % into a pass.
-if (( fn_covered * 100 < fn_total * MIN_FUNCTION_PERCENT )); then
-    echo "FAIL: function coverage $fn_percent % is below $MIN_FUNCTION_PERCENT %. Uncovered functions:" >&2
-    jq -r --arg dir "/$SOURCE_DIR/" '
-        .data[0].functions[]
-        | select(.count == 0)
-        | select(.filenames[0] | contains($dir))
-        | "  \(.filenames[0] | split($dir)[1]):\(.regions[0][0])  \(.name)"' "$report" | sort -u >&2
-    status=1
-fi
-
-if (( line_covered * 100 < line_total * MIN_LINE_PERCENT )); then
-    echo "FAIL: line coverage $line_percent % is below $MIN_LINE_PERCENT %." >&2
-    status=1
-fi
-
-(( status == 0 )) && echo "OK: function coverage $fn_percent %, line coverage $line_percent %."
+for target in "${TARGETS[@]}"; do
+    check_target "$target" || status=1
+done
+echo
 exit "$status"

@@ -1,0 +1,190 @@
+import Foundation
+import LatchFoldCore
+import Testing
+@testable import LatchFoldEngine
+
+/// Eigener Ordner je Test unter dem temporären Verzeichnis. Nie in Dokumenten oder Schreibtisch.
+struct Sandbox {
+    static let namePrefix = "latchfold-engine-tests-"
+
+    let root: URL
+
+    init() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(Self.namePrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        root = directory.standardizedFileURL
+    }
+
+    /// In der Schreibweise des Kernels (`/private/var`), wie das Auflisten des Ordners sie liefert.
+    var journalDirectory: URL {
+        URL(fileURLWithPath: CanonicalPath.of(root), isDirectory: true).appendingPathComponent("journal", isDirectory: true)
+    }
+
+    func url(_ name: String) -> URL { root.appendingPathComponent(name) }
+
+    func engine(
+        images: any DiskImageTool = DiskImageTools.preferred(),
+        space: any VolumeSpaceProviding = SystemVolumeSpace()
+    ) -> VaultEngine {
+        VaultEngine(images: images, journalDirectory: journalDirectory, space: space)
+    }
+
+    /// Ordner mit Inhalt, der die heiklen Fälle abdeckt: Unterordner, leerer Ordner, Umlaute,
+    /// versteckte Datei, symbolischer Link, Rechte und erweiterte Attribute.
+    @discardableResult
+    func makeFolder(_ name: String = "Tax 2026") throws -> URL {
+        let files = FileManager.default
+        let folder = url(name)
+        try files.createDirectory(at: folder.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
+        try files.createDirectory(at: folder.appendingPathComponent("empty"), withIntermediateDirectories: true)
+        try Data("alpha \(Self.marker)\n".utf8).write(to: folder.appendingPathComponent("a.txt"))
+        try Data((0 ..< 200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+            .write(to: folder.appendingPathComponent("sub/b.bin"))
+        try Data("deep".utf8).write(to: folder.appendingPathComponent("sub/deep/c.txt"))
+        try Data("umlaut".utf8).write(to: folder.appendingPathComponent("\u{00DC}ber uns.txt"))
+        try Data("hidden".utf8).write(to: folder.appendingPathComponent(".hidden"))
+        try Data().write(to: folder.appendingPathComponent("leer.txt"))
+        try files.createSymbolicLink(atPath: folder.appendingPathComponent("link").path, withDestinationPath: "a.txt")
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: folder.appendingPathComponent("a.txt").path)
+        let value = Array("wert".utf8)
+        #expect(setxattr(folder.appendingPathComponent("a.txt").path, "ch.bebamu.test", value, value.count, 0, 0) == 0)
+        return folder
+    }
+
+    /// Text, der im Klartext vorkommt und im Paket nicht auffindbar sein darf.
+    static let marker = "LATCHFOLD-PLAINTEXT-MARKER"
+
+    /// Hängt alles aus, was unter dem Ordner noch eingehängt ist, und löscht ihn.
+    func cleanUp() {
+        let runner = ProcessCommandRunner()
+        let mounted = (try? runner.run(Command(executable: "/sbin/mount", arguments: [])))?.output ?? ""
+        for line in mounted.split(separator: "\n") {
+            guard let start = line.range(of: " on \(CanonicalPath.of(root))/"), let end = line.range(of: " (", options: .backwards)
+            else { continue }
+            let mountpoint = String(line[line.index(start.lowerBound, offsetBy: 4) ..< end.lowerBound])
+            _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", mountpoint, "-force"]))
+        }
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// Führt `body` in einem frischen Ordner aus und räumt danach in jedem Fall auf.
+func withSandbox(_ body: (Sandbox) throws -> Void) throws {
+    let sandbox = try Sandbox()
+    defer { sandbox.cleanUp() }
+    try body(sandbox)
+}
+
+/// Inhalt eines Ordners für den Vergleich vor und nach einem Vorgang.
+func contents(of folder: URL) throws -> TreeManifest {
+    try TreeManifest.scan(folder, hashing: true, ignoring: VolumeRoot.systemNames)
+}
+
+func exists(_ url: URL) -> Bool {
+    FileManager.default.fileExists(atPath: url.path)
+}
+
+func isHidden(_ url: URL) throws -> Bool {
+    try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isHiddenKey]).isHidden == true
+}
+
+/// Header und Schlüssel für Tests. PBKDF2, weil dieses Modul Argon2id nicht kennt. Ohne
+/// Wiederherstellungscodes, damit das Anlegen nur eine Ableitung kostet.
+enum TestVault {
+    static let password = "correct horse battery"
+    static let kdf = PBKDF2KeyDerivation()
+
+    static func make() throws -> NewVault {
+        var generator = SystemRandomNumberGenerator()
+        return try VaultHeader.create(
+            password: password, parameters: .pbkdf2Default, kdf: kdf, recoveryCodeCount: 0, using: &generator
+        )
+    }
+
+    /// Einmal abgeleitet und von allen Tests benutzt, die nur irgendeinen gültigen Header brauchen.
+    static let shared = Result { try make() }
+}
+
+struct Interrupted: Error, Equatable {
+    let step: VaultStep
+}
+
+/// Meldet Schritte mit und wirft beim gewünschten Schritt, wie ein Absturz genau dort.
+final class StepRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [VaultStep] = []
+    private let failingStep: VaultStep?
+
+    init(failingAt step: VaultStep? = nil) {
+        failingStep = step
+    }
+
+    var steps: [VaultStep] { lock.withLock { recorded } }
+
+    func handle(_ step: VaultStep) throws {
+        lock.withLock { recorded.append(step) }
+        if step == failingStep { throw Interrupted(step: step) }
+    }
+}
+
+/// Zeichnet Aufrufe auf und antwortet nach Drehbuch, ohne ein Werkzeug zu starten.
+final class ScriptedRunner: CommandRunning, @unchecked Sendable {
+    struct Unavailable: Error, Equatable {}
+
+    private let lock = NSLock()
+    private var recorded: [Command] = []
+    private let respond: @Sendable (Command) throws -> CommandResult
+
+    init(_ respond: @escaping @Sendable (Command) throws -> CommandResult = { _ in CommandResult(exitCode: 0) }) {
+        self.respond = respond
+    }
+
+    var commands: [Command] { lock.withLock { recorded } }
+
+    func run(_ command: Command) throws -> CommandResult {
+        lock.withLock { recorded.append(command) }
+        return try respond(command)
+    }
+}
+
+/// Echte Werkzeuge, aber nach jedem Kopieren greift `afterCopy` in die Kopie ein.
+struct TamperingRunner: CommandRunning {
+    let afterCopy: @Sendable (_ destination: URL) throws -> Void
+
+    func run(_ command: Command) throws -> CommandResult {
+        let result = try ProcessCommandRunner().run(command)
+        if command.executable == "/usr/bin/ditto", let destination = command.arguments.last {
+            try afterCopy(URL(fileURLWithPath: destination))
+        }
+        return result
+    }
+}
+
+struct FixedSpace: VolumeSpaceProviding {
+    let available: Int64
+    var total: Int64 = 1 << 30
+
+    func space(at url: URL) throws -> VolumeSpace {
+        VolumeSpace(availableBytes: available, totalBytes: total)
+    }
+}
+
+/// Beide Wege zu einem Disk-Image, für Tests, die mit jedem laufen.
+enum ToolKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    case diskutil
+    case hdiutil
+
+    var testDescription: String { rawValue }
+
+    var tool: any DiskImageTool {
+        switch self {
+        case .diskutil: DiskutilImageTool()
+        case .hdiutil: HdiutilImageTool()
+        }
+    }
+
+    var other: ToolKind {
+        self == .diskutil ? .hdiutil : .diskutil
+    }
+}

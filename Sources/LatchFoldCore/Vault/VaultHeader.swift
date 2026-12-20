@@ -16,15 +16,11 @@ public enum VaultHeaderError: Error, Equatable, Sendable {
     case wrongRecoveryCode
     /// Der Schlüssel gehört nicht zu diesem Header.
     case folderKeyMismatch
-}
-
-/// Verweis auf den Touch-ID-Slot. Der Schlüssel selbst liegt im Schlüsselbund, nie im Header.
-public struct TouchIDReference: Codable, Equatable, Sendable {
-    public let keychainItemID: String
-
-    public init(keychainItemID: String) {
-        self.keychainItemID = keychainItemID
-    }
+    /// Für diesen Ordner ist kein Touch-ID-Slot angelegt.
+    case touchIDNotEnabled
+    /// Der Touch-ID-Slot lässt sich mit dem Schlüssel nicht öffnen: verändert oder von einem
+    /// anderen Mac.
+    case touchIDSlotInvalid
 }
 
 /// Inhalt von `header.json` im Paket eines gesperrten Ordners.
@@ -39,7 +35,9 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     /// Prüfwert des Ordnerschlüssels, siehe `FolderKey.checkValue`.
     public let keyCheck: Data
     public internal(set) var slots: [KeySlot]
-    public var touchID: TouchIDReference?
+    /// Touch-ID-Slot: der Ordnerschlüssel, gewickelt an einen Schlüssel der Secure Enclave.
+    /// Auf einem anderen Mac nutzlos, dort bleiben Passwort und Wiederherstellungscodes.
+    public internal(set) var touchID: HardwareWrappedKey?
 
     public var recoverySlots: [KeySlot] {
         slots.filter { $0.kind == .recovery }
@@ -72,10 +70,18 @@ public struct VaultHeader: Codable, Equatable, Sendable {
             guard seen.insert(slot.id).inserted else {
                 throw VaultHeaderError.duplicateSlotID(slot.id)
             }
-            guard slot.salt.count >= KDFParameters.minimumSaltLength,
+            guard slot.salt.count == KDFParameters.saltLength,
                   slot.wrappedKey.count == KeySlot.wrappedKeyLength
             else {
                 throw VaultHeaderError.malformedSlot(id: slot.id)
+            }
+        }
+        if let touchID {
+            guard !touchID.keyBlob.isEmpty,
+                  touchID.ephemeralPublicKey.count == HardwareWrappedKey.publicKeyLength,
+                  touchID.sealedSecret.count == KeySlot.wrappedKeyLength
+            else {
+                throw VaultHeaderError.malformedSlot(id: Self.touchIDSlotID)
             }
         }
     }

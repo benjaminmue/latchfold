@@ -1,0 +1,116 @@
+import Foundation
+import LatchFoldCore
+
+/// Ein geprüfter, im Journal vermerkter Auftrag zum Sperren.
+struct LockPlan: Equatable, Sendable {
+    let entry: JournalEntry
+    let imageCapacityBytes: Int64
+}
+
+extension VaultEngine {
+    /// Sperrt einen Ordner: sein Inhalt zieht in ein verschlüsseltes Image, der Klartext
+    /// verschwindet.
+    ///
+    /// Reihenfolge: Platz prüfen, Image anlegen und einhängen, kopieren, Kopie gegen das
+    /// Original prüfen, aushängen, Header schreiben, und erst dann den Klartext löschen.
+    /// Scheitert ein Schritt davor, bleibt der Ordner, wie er war.
+    ///
+    /// - Parameters:
+    ///   - header: Aus `VaultHeader.create`. Muss zu `folderKey` gehören.
+    /// - Returns: Das Paket am Ort des Ordners.
+    @discardableResult
+    public func lock(
+        folder: URL,
+        header: VaultHeader,
+        folderKey: FolderKey,
+        progress: ProgressHandler = { _ in }
+    ) throws -> VaultPackage {
+        let plan = try prepareLock(of: folder, header: header, folderKey: folderKey)
+        try finishing(plan.entry) {
+            try runLock(plan, header: header, folderKey: folderKey, progress: progress)
+        }
+        return VaultPackage(directory: plan.entry.destinationURL)
+    }
+
+    /// Prüft alle Voraussetzungen und schreibt das Journal. Verändert sonst nichts.
+    func prepareLock(of folder: URL, header: VaultHeader, folderKey: FolderKey) throws -> LockPlan {
+        try header.validate()
+        try header.requireOwnKey(folderKey)
+
+        let package = VaultPackage(protecting: folder)
+        let entry = JournalEntry(operation: .lock, package: package)
+        try requirePlainFolder(package.folder)
+        for occupied in [entry.destination, entry.staging] where FileManager.default.fileExists(atPath: occupied) {
+            throw VaultError.destinationExists(occupied)
+        }
+
+        let content = try TreeManifest.scan(package.folder, hashing: false)
+        if let reserved = VolumeRoot.systemNames.sorted().first(where: { content.entries[$0] != nil }) {
+            throw VaultError.reservedName(reserved)
+        }
+        let volume = try space.space(at: package.folder)
+        try SpaceRequirement.require(SpaceRequirement.forImage(holdingBytes: content.totalBytes), on: volume)
+
+        try journal.write(entry)
+        return LockPlan(
+            entry: entry,
+            imageCapacityBytes: SpaceRequirement.imageCapacity(holdingBytes: content.totalBytes, on: volume)
+        )
+    }
+
+    func runLock(_ plan: LockPlan, header: VaultHeader, folderKey: FolderKey, progress: ProgressHandler) throws {
+        let entry = plan.entry
+        let staged = VaultPackage(directory: entry.stagingURL)
+        let mountpoint = entry.mountpointURL
+        let passphrase = folderKey.hexPassphrase
+        try progress(.prepared)
+
+        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: true)
+        try images.create(
+            image: staged.image,
+            capacityBytes: plan.imageCapacityBytes,
+            volumeName: entry.sourceURL.lastPathComponent,
+            passphrase: passphrase
+        )
+        try progress(.imageCreated)
+
+        try images.attach(image: staged.image, mountpoint: mountpoint, passphrase: passphrase)
+        try progress(.imageAttached)
+
+        try copyContents(of: entry.sourceURL, to: mountpoint)
+        try progress(.contentCopied)
+
+        try verify(copy: mountpoint, against: entry.sourceURL)
+        try progress(.contentVerified)
+
+        if let folderIcon {
+            try VolumeRoot.installIcon(folderIcon, at: mountpoint)
+        }
+        try detachTemporaryMount(at: mountpoint)
+        try progress(.imageDetached)
+
+        try staged.writeHeader(header)
+        try hideExtension(of: staged.url)
+        try progress(.headerWritten)
+
+        try commit(entry, progress: progress)
+    }
+
+    /// Ein gewöhnlicher Ordner: kein symbolischer Link und kein eingehängtes Volume, also auch
+    /// kein gerade entsperrter Ordner.
+    private func requirePlainFolder(_ folder: URL) throws {
+        let type = try? FileManager.default.attributesOfItem(atPath: folder.path)[.type] as? FileAttributeType
+        guard type == .typeDirectory, !MountTable.isMountpoint(folder) else {
+            throw VaultError.notAFolder(folder.path)
+        }
+    }
+
+    /// Finder zeigt das Paket ohne `.latchfold`, sofern der Benutzer nicht alle Endungen
+    /// eingeblendet hat. Die Marke bleibt beim Umbenennen an den endgültigen Ort erhalten.
+    private func hideExtension(of package: URL) throws {
+        var package = package
+        var values = URLResourceValues()
+        values.hasHiddenExtension = true
+        try package.setResourceValues(values)
+    }
+}

@@ -20,7 +20,7 @@ public struct AppPasswordVerifier: Codable, Equatable, Sendable {
         using generator: inout some RandomNumberGenerator
     ) throws -> AppPasswordVerifier {
         try PasswordPolicy.validate(password)
-        let salt = RandomBytes.make(count: KDFParameters.generatedSaltLength, using: &generator)
+        let salt = RandomBytes.make(count: KDFParameters.saltLength, using: &generator)
         let key = try kdf.deriveKey(password: password, salt: salt, parameters: parameters)
         let code = HMAC<SHA256>.authenticationCode(for: label, using: key)
         return AppPasswordVerifier(kdf: parameters, salt: salt, verifier: Data(code))

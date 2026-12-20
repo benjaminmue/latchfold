@@ -47,6 +47,20 @@ struct BrokenKeyDerivation: KeyDerivation {
     }
 }
 
+extension P256.KeyAgreement.PrivateKey: KeyAgreementPrivateKey {}
+
+/// Software-Schlüssel anstelle der Secure Enclave. Der Blob ist hier der Schlüssel selbst,
+/// was nur für Tests taugt.
+struct SoftwareKeyProvider: KeyAgreementKeyProvider {
+    func createKey() throws -> Data {
+        P256.KeyAgreement.PrivateKey().rawRepresentation
+    }
+
+    func loadKey(blob: Data) throws -> P256.KeyAgreement.PrivateKey {
+        try P256.KeyAgreement.PrivateKey(rawRepresentation: blob)
+    }
+}
+
 enum StoreFailure: Error, Equatable {
     case unavailable
 }

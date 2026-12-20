@@ -73,7 +73,7 @@ import Testing
     @Test func sealStoresIdentityAndLengths() {
         #expect(slot.id == "password")
         #expect(slot.kind == .password)
-        #expect(slot.salt.count == 32)
+        #expect(slot.salt.count == 16)
         #expect(KeySlot.wrappedKeyLength == 60)
         #expect(slot.wrappedKey.count == 60)
         #expect(slot.wrappedKey.range(of: folderKey.bytes) == nil)
@@ -118,7 +118,7 @@ import Testing
 
     @Test func otherSaltFails() {
         let resalted = KeySlot(
-            id: slot.id, kind: slot.kind, salt: Data(repeating: 0, count: 32), wrappedKey: slot.wrappedKey
+            id: slot.id, kind: slot.kind, salt: Data(repeating: 0, count: 16), wrappedKey: slot.wrappedKey
         )
         #expect(throws: CipherError.authenticationFailed) { try open(resalted) }
     }
@@ -423,7 +423,7 @@ import Testing
 }
 
 @Suite struct VaultHeaderFormatTests {
-    private func slot(_ id: String, _ kind: KeySlot.Kind, salt: Int = 32, wrapped: Int = 60) -> KeySlot {
+    private func slot(_ id: String, _ kind: KeySlot.Kind, salt: Int = 16, wrapped: Int = 60) -> KeySlot {
         KeySlot(id: id, kind: kind, salt: Data(repeating: 1, count: salt), wrappedKey: Data(repeating: 2, count: wrapped))
     }
 
@@ -439,13 +439,14 @@ import Testing
     }
 
     @Test func encodeDecodeRoundTrip() throws {
-        var original = try Fixture.vault().header
+        let vault = try Fixture.vault()
+        var original = vault.header
         #expect(try VaultHeader.decode(original.encoded()) == original)
 
-        original.touchID = TouchIDReference(keychainItemID: "item-1")
+        try original.enableTouchID(folderKey: vault.folderKey, keys: SoftwareKeyProvider())
         let decoded = try VaultHeader.decode(original.encoded())
-        #expect(decoded.touchID == TouchIDReference(keychainItemID: "item-1"))
-        #expect(decoded.touchID?.keychainItemID == "item-1")
+        #expect(decoded == original)
+        #expect(decoded.touchID != nil)
     }
 
     @Test func encodingIsStable() throws {
@@ -494,7 +495,7 @@ import Testing
     }
 
     @Test func validateAcceptsMinimalHeader() throws {
-        try header(slots: [slot("password", .password, salt: 16)]).validate()
+        try header(slots: [slot("password", .password)]).validate()
     }
 
     @Test(arguments: [0, 2])
@@ -536,11 +537,12 @@ import Testing
         }
     }
 
-    @Test func validateChecksSaltLength() throws {
+    @Test(arguments: [0, 15, 17, 32])
+    func validateChecksSaltLength(length: Int) throws {
         #expect(throws: VaultHeaderError.malformedSlot(id: "recovery-1")) {
-            try header(slots: [slot("password", .password), slot("recovery-1", .recovery, salt: 15)]).validate()
+            try header(slots: [slot("password", .password), slot("recovery-1", .recovery, salt: length)]).validate()
         }
-        try header(slots: [slot("password", .password), slot("recovery-1", .recovery, salt: 16)]).validate()
+        try header(slots: [slot("password", .password), slot("recovery-1", .recovery)]).validate()
     }
 
     @Test(arguments: [0, 59, 61])

@@ -31,8 +31,7 @@ private func pbkdf2(memory: Int = 0, iterations: Int = 600_000, parallelism: Int
     }
 
     @Test func constants() {
-        #expect(KDFParameters.minimumSaltLength == 16)
-        #expect(KDFParameters.generatedSaltLength == 32)
+        #expect(KDFParameters.saltLength == 16)
         #expect(KDFParameters.derivedKeyLength == 32)
     }
 
@@ -147,15 +146,11 @@ private func pbkdf2(memory: Int = 0, iterations: Int = 600_000, parallelism: Int
         }
     }
 
-    @Test func saltBoundary() throws {
-        #expect(throws: KDFError.saltTooShort(minimum: 16)) {
-            try kdf.deriveKey(password: "pw", salt: Data(repeating: 9, count: 15), parameters: argon())
+    @Test(arguments: [0, 15, 17, 32])
+    func rejectsSaltOfOtherLength(length: Int) {
+        #expect(throws: KDFError.invalidSaltLength(required: 16)) {
+            try kdf.deriveKey(password: "pw", salt: Data(repeating: 9, count: length), parameters: argon())
         }
-        #expect(throws: KDFError.saltTooShort(minimum: 16)) {
-            try kdf.deriveKey(password: "pw", salt: Data(), parameters: argon())
-        }
-        _ = try kdf.deriveKey(password: "pw", salt: Data(repeating: 9, count: 16), parameters: argon())
-        _ = try kdf.deriveKey(password: "pw", salt: Data(repeating: 9, count: 64), parameters: argon())
     }
 
     @Test(arguments: [0, 16, 31, 33])

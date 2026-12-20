@@ -119,7 +119,7 @@ import Testing
     @Test func storesParametersSaltAndCodeOnly() throws {
         let verifier = try make()
         #expect(verifier.kdf == Fixture.parameters)
-        #expect(verifier.salt.count == 32)
+        #expect(verifier.salt.count == 16)
         #expect(verifier.verifier.count == 32)
         let text = String(decoding: try JSONEncoder().encode(verifier), as: UTF8.self)
         #expect(!text.contains(Fixture.password))

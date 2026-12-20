@@ -30,7 +30,8 @@ public enum KDFError: Error, Equatable, Sendable {
     case memoryOutOfRange(allowed: ClosedRange<Int>)
     case iterationsOutOfRange(allowed: ClosedRange<Int>)
     case parallelismOutOfRange(allowed: ClosedRange<Int>)
-    case saltTooShort(minimum: Int)
+    /// libsodium nimmt für Argon2id nur genau 16 Byte. Dieselbe Länge gilt für alle Verfahren.
+    case invalidSaltLength(required: Int)
     /// Der Header verlangt ein anderes Verfahren, als die Implementierung liefert.
     case algorithmMismatch(expected: KDFAlgorithm, actual: KDFAlgorithm)
     /// Die Implementierung hat nicht genau 32 Byte geliefert.
@@ -41,9 +42,8 @@ public enum KDFError: Error, Equatable, Sendable {
 
 /// Kostenparameter einer Schlüsselableitung. Der Salt gehört zum einzelnen Slot, nicht hierher.
 public struct KDFParameters: Codable, Equatable, Sendable {
-    public static let minimumSaltLength = 16
-    /// Salt-Länge, die LatchFold selbst erzeugt.
-    public static let generatedSaltLength = 32
+    /// Einzige erlaubte Salt-Länge: 128 Bit, wie RFC 9106 empfiehlt und libsodium verlangt.
+    public static let saltLength = 16
     public static let derivedKeyLength = 32
 
     /// Vorgabe gemäss Plan: 256 MiB, 3 Durchläufe. Parallelität 1, weil libsodium nur das kennt.
@@ -102,8 +102,8 @@ extension KeyDerivation {
             throw KDFError.algorithmMismatch(expected: parameters.algorithm, actual: algorithm)
         }
         try parameters.validate()
-        guard salt.count >= KDFParameters.minimumSaltLength else {
-            throw KDFError.saltTooShort(minimum: KDFParameters.minimumSaltLength)
+        guard salt.count == KDFParameters.saltLength else {
+            throw KDFError.invalidSaltLength(required: KDFParameters.saltLength)
         }
         let secret = Data(password.precomposedStringWithCanonicalMapping.utf8)
         let raw = try rawKey(secret: secret, salt: salt, parameters: parameters)

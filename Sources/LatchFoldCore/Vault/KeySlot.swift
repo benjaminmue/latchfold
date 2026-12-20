@@ -27,7 +27,7 @@ public struct KeySlot: Codable, Equatable, Sendable {
         kdf: some KeyDerivation,
         using generator: inout some RandomNumberGenerator
     ) throws -> KeySlot {
-        let salt = RandomBytes.make(count: KDFParameters.generatedSaltLength, using: &generator)
+        let salt = RandomBytes.make(count: KDFParameters.saltLength, using: &generator)
         let wrappingKey = try kdf.deriveKey(password: secret, salt: salt, parameters: parameters)
         let wrapped = try AuthenticatedCipher.seal(
             folderKey.bytes,

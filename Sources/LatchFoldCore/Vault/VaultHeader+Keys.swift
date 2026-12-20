@@ -120,8 +120,10 @@ extension VaultHeader {
         return folderKey
     }
 
-    /// Schützt vor dem Wickeln eines fremden Schlüssels, was den Ordner unbrauchbar machen würde.
-    private func requireOwnKey(_ folderKey: FolderKey) throws {
+    /// Wirft `folderKeyMismatch`, wenn der Schlüssel nicht zu diesem Header gehört. Schützt vor
+    /// dem Wickeln eines fremden Schlüssels und vor einem Image, zu dem der Header nicht passt.
+    /// Beides würde den Ordner unbrauchbar machen.
+    public func requireOwnKey(_ folderKey: FolderKey) throws {
         guard folderKey.matches(checkValue: keyCheck) else {
             throw VaultHeaderError.folderKeyMismatch
         }

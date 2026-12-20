@@ -1,0 +1,347 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import LatchFoldEngine
+
+@Suite struct TreeManifestTests {
+    @Test func listsEveryEntryWithItsKind() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let manifest = try TreeManifest.scan(folder, hashing: true)
+            #expect(Set(manifest.entries.keys) == [
+                "a.txt", "sub", "sub/b.bin", "sub/deep", "sub/deep/c.txt", "empty",
+                "\u{00DC}ber uns.txt", ".hidden", "leer.txt", "link",
+            ])
+            #expect(manifest.entries["sub"] == .directory)
+            #expect(manifest.entries["empty"] == .directory)
+            #expect(manifest.entries["link"] == .symbolicLink(destination: "a.txt"))
+            #expect(manifest.entries["leer.txt"] == .file(size: 0, digest: Data(SHA256.hash(data: Data()))))
+            #expect(manifest.entries["sub/deep/c.txt"] == .file(size: 4, digest: Data(SHA256.hash(data: Data("deep".utf8)))))
+            #expect(manifest.fileCount == 6)
+            #expect(manifest.totalBytes == Int64(7 + Sandbox.marker.utf8.count + 200_000 + 4 + 6 + 6))
+        }
+    }
+
+    @Test func withoutHashingOnlySizesAreRecorded() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let counted = try TreeManifest.scan(folder, hashing: false)
+            let hashed = try TreeManifest.scan(folder, hashing: true)
+            #expect(counted.entries["sub/b.bin"] == .file(size: 200_000, digest: nil))
+            #expect(counted.fileCount == hashed.fileCount)
+            #expect(counted.totalBytes == hashed.totalBytes)
+            #expect(counted != hashed)
+        }
+    }
+
+    @Test func emptyFolderHasNoEntries() throws {
+        try withSandbox { sandbox in
+            let manifest = try TreeManifest.scan(sandbox.root, hashing: true)
+            #expect(manifest.entries.isEmpty)
+            #expect(manifest.fileCount == 0)
+            #expect(manifest.totalBytes == 0)
+        }
+    }
+
+    /// Ausgelassen wird nur direkt unter der Wurzel, dort aber samt Inhalt.
+    @Test func ignoresNamesAtTheRootOnly() throws {
+        try withSandbox { sandbox in
+            let files = FileManager.default
+            try files.createDirectory(at: sandbox.url(".Trashes/501"), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: sandbox.url(".Trashes/501/gone.txt"))
+            try files.createDirectory(at: sandbox.url("keep/.Trashes"), withIntermediateDirectories: true)
+            let manifest = try TreeManifest.scan(sandbox.root, hashing: false, ignoring: [".Trashes"])
+            #expect(Set(manifest.entries.keys) == ["keep", "keep/.Trashes"])
+        }
+    }
+
+    /// Ein Link auf einen Ordner zählt als Link. Was dahinter liegt, gehört nicht zum Baum.
+    @Test func doesNotFollowSymbolicLinks() throws {
+        try withSandbox { sandbox in
+            let outside = sandbox.url("outside")
+            try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: outside.appendingPathComponent("secret.txt"))
+            let folder = sandbox.url("folder")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("out"), withDestinationURL: outside)
+            let manifest = try TreeManifest.scan(folder, hashing: true)
+            #expect(manifest.entries == ["out": .symbolicLink(destination: outside.path)])
+        }
+    }
+
+    @Test func specialFilesAreListedAsOther() throws {
+        try withSandbox { sandbox in
+            #expect(mkfifo(sandbox.url("pipe").path, 0o600) == 0)
+            try #expect(TreeManifest.scan(sandbox.root, hashing: true).entries == ["pipe": .other])
+        }
+    }
+
+    @Test func missingRootThrows() throws {
+        try withSandbox { sandbox in
+            #expect(throws: (any Error).self) { try TreeManifest.scan(sandbox.url("missing"), hashing: false) }
+        }
+    }
+
+    @Test func unreadableFileThrowsWhenHashing() throws {
+        try withSandbox { sandbox in
+            let file = sandbox.url("locked.txt")
+            try Data("x".utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+            #expect(throws: (any Error).self) { try TreeManifest.scan(sandbox.root, hashing: true) }
+            #expect(try TreeManifest.scan(sandbox.root, hashing: false).fileCount == 1)
+        }
+    }
+
+    @Test func digestMatchesKnownValue() throws {
+        try withSandbox { sandbox in
+            let file = sandbox.url("abc.txt")
+            try Data("abc".utf8).write(to: file)
+            let hex = try TreeManifest.digest(of: file).map { String(format: "%02x", $0) }.joined()
+            #expect(hex == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        }
+    }
+
+    /// Grösser als ein Lesestück, damit die Schleife mehrmals läuft.
+    @Test func digestOfLargeFileMatchesOneShotHash() throws {
+        try withSandbox { sandbox in
+            let content = Data((0 ..< 2_500_000).map { UInt8(truncatingIfNeeded: $0) })
+            let file = sandbox.url("large.bin")
+            try content.write(to: file)
+            #expect(try TreeManifest.digest(of: file) == Data(SHA256.hash(data: content)))
+        }
+    }
+
+    @Test func firstDifferenceNamesMissingExtraAndChangedEntries() {
+        let digest = Data([1])
+        let base = TreeManifest(entries: ["a": .file(size: 1, digest: digest), "b": .directory, "c": .other])
+        #expect(base.firstDifference(from: base) == nil)
+
+        let missing = TreeManifest(entries: ["a": .file(size: 1, digest: digest), "c": .other])
+        #expect(base.firstDifference(from: missing) == "b")
+        #expect(missing.firstDifference(from: base) == "b")
+
+        let sameSizeOtherContent = TreeManifest(entries: ["a": .file(size: 1, digest: Data([2])), "b": .directory, "c": .other])
+        #expect(base.firstDifference(from: sameSizeOtherContent) == "a")
+
+        let otherKind = TreeManifest(entries: ["a": .file(size: 1, digest: digest), "b": .symbolicLink(destination: "a"), "c": .other])
+        #expect(base.firstDifference(from: otherKind) == "b")
+
+        let twoChanges = TreeManifest(entries: ["a": .directory, "b": .other, "c": .other])
+        #expect(base.firstDifference(from: twoChanges) == "a")
+    }
+}
+
+@Suite struct CanonicalPathTests {
+    @Test func resolvesSymbolicLinksLikeTheKernel() {
+        #expect(CanonicalPath.of(URL(fileURLWithPath: "/var")) == "/private/var")
+        #expect(CanonicalPath.of(URL(fileURLWithPath: "/tmp/")) == "/private/tmp")
+        #expect(CanonicalPath.of(URL(fileURLWithPath: "/usr/bin/../bin")) == "/usr/bin")
+    }
+
+    @Test func fallsBackToTheCleanedPathWhenNothingIsThere() {
+        #expect(CanonicalPath.of(URL(fileURLWithPath: "/nonexistent/a/../b")) == "/nonexistent/b")
+    }
+}
+
+@Suite struct MountTableTests {
+    @Test func ordinaryFoldersAreNoMountpoints() throws {
+        try withSandbox { sandbox in
+            #expect(!MountTable.isMountpoint(sandbox.root))
+            #expect(!MountTable.isMountpoint(sandbox.url("missing")))
+        }
+    }
+
+    @Test func recognizesMountedVolumes() {
+        #expect(MountTable.isMountpoint(URL(fileURLWithPath: "/")))
+        #expect(MountTable.isMountpoint(URL(fileURLWithPath: "/System/Volumes/Data")))
+        #expect(!MountTable.isMountpoint(URL(fileURLWithPath: "/usr")))
+    }
+}
+
+@Suite struct FinderInfoTests {
+    private func attribute(of url: URL) -> [UInt8]? {
+        var bytes = [UInt8](repeating: 0xFF, count: 64)
+        let count = getxattr(url.path, FinderInfo.attributeName, &bytes, bytes.count, 0, 0)
+        return count < 0 ? nil : Array(bytes.prefix(count))
+    }
+
+    @Test func constants() {
+        #expect(FinderInfo.attributeName == "com.apple.FinderInfo")
+        #expect(FinderInfo.length == 32)
+    }
+
+    @Test func setsAndClearsTheCustomIconFlag() throws {
+        try withSandbox { sandbox in
+            #expect(!FinderInfo.hasCustomIcon(at: sandbox.root))
+            #expect(attribute(of: sandbox.root) == nil)
+
+            try FinderInfo.setHasCustomIcon(true, at: sandbox.root)
+            #expect(FinderInfo.hasCustomIcon(at: sandbox.root))
+            var expected = [UInt8](repeating: 0, count: 32)
+            expected[8] = 0x04
+            #expect(attribute(of: sandbox.root) == expected)
+
+            // Ohne weitere Information fällt das Attribut wieder ganz weg.
+            try FinderInfo.setHasCustomIcon(false, at: sandbox.root)
+            #expect(!FinderInfo.hasCustomIcon(at: sandbox.root))
+            #expect(attribute(of: sandbox.root) == nil)
+        }
+    }
+
+    @Test func clearingWithoutAttributeIsHarmless() throws {
+        try withSandbox { sandbox in
+            try FinderInfo.setHasCustomIcon(false, at: sandbox.root)
+            #expect(attribute(of: sandbox.root) == nil)
+        }
+    }
+
+    @Test func keepsOtherFinderInformation() throws {
+        try withSandbox { sandbox in
+            var existing = [UInt8](repeating: 0, count: 32)
+            existing[8] = 0x40
+            existing[9] = 0x02
+            #expect(setxattr(sandbox.root.path, FinderInfo.attributeName, existing, existing.count, 0, 0) == 0)
+
+            try FinderInfo.setHasCustomIcon(true, at: sandbox.root)
+            existing[8] = 0x44
+            #expect(attribute(of: sandbox.root) == existing)
+
+            try FinderInfo.setHasCustomIcon(false, at: sandbox.root)
+            existing[8] = 0x40
+            #expect(attribute(of: sandbox.root) == existing)
+        }
+    }
+
+    @Test func missingFolderIsReported() throws {
+        try withSandbox { sandbox in
+            #expect(throws: POSIXError.self) { try FinderInfo.setHasCustomIcon(true, at: sandbox.url("missing")) }
+            #expect(throws: POSIXError.self) { try FinderInfo.setHasCustomIcon(false, at: sandbox.url("missing")) }
+            #expect(!FinderInfo.hasCustomIcon(at: sandbox.url("missing")))
+        }
+    }
+}
+
+@Suite struct VolumeRootTests {
+    @Test func namesThatBelongToTheVolume() {
+        #expect(VolumeRoot.iconFileName == ".VolumeIcon.icns")
+        #expect(VolumeRoot.systemNames == [
+            ".VolumeIcon.icns", ".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
+        ])
+    }
+
+    @Test func installsTheIconAndMarksTheFolder() throws {
+        try withSandbox { sandbox in
+            let icon = sandbox.url("source.icns")
+            try Data("icon-1".utf8).write(to: icon)
+            let root = sandbox.url("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+            try VolumeRoot.installIcon(icon, at: root)
+            #expect(try Data(contentsOf: root.appendingPathComponent(".VolumeIcon.icns")) == Data("icon-1".utf8))
+            #expect(FinderInfo.hasCustomIcon(at: root))
+
+            // Ein zweites Mal ersetzt das vorhandene Icon.
+            try Data("icon-2".utf8).write(to: icon)
+            try VolumeRoot.installIcon(icon, at: root)
+            #expect(try Data(contentsOf: root.appendingPathComponent(".VolumeIcon.icns")) == Data("icon-2".utf8))
+        }
+    }
+
+    @Test func missingIconIsReported() throws {
+        try withSandbox { sandbox in
+            #expect(throws: (any Error).self) { try VolumeRoot.installIcon(sandbox.url("missing.icns"), at: sandbox.root) }
+            #expect(!FinderInfo.hasCustomIcon(at: sandbox.root))
+        }
+    }
+
+    @Test func theSystemFolderIconExists() {
+        #expect(exists(VaultEngine.systemFolderIcon))
+        #expect(VaultEngine.systemFolderIcon.pathExtension == "icns")
+    }
+
+    @Test func stripsWhatBelongsToTheVolume() throws {
+        try withSandbox { sandbox in
+            let files = FileManager.default
+            for name in VolumeRoot.systemNames.subtracting([VolumeRoot.iconFileName]) {
+                try files.createDirectory(at: sandbox.url(name).appendingPathComponent("x"), withIntermediateDirectories: true)
+            }
+            try Data("icon".utf8).write(to: sandbox.url(VolumeRoot.iconFileName))
+            try FinderInfo.setHasCustomIcon(true, at: sandbox.root)
+            try Data("keep".utf8).write(to: sandbox.url("keep.txt"))
+            try files.createDirectory(at: sandbox.url("sub/.Trashes"), withIntermediateDirectories: true)
+
+            try VolumeRoot.stripSystemItems(from: sandbox.root)
+            #expect(try Set(files.subpathsOfDirectory(atPath: sandbox.root.path)) == ["keep.txt", "sub", "sub/.Trashes"])
+            #expect(!FinderInfo.hasCustomIcon(at: sandbox.root))
+        }
+    }
+
+    /// Bringt der Ordner ein eigenes Icon mit, bleibt seine Marke stehen.
+    @Test func keepsTheFlagOfAFolderWithItsOwnIcon() throws {
+        try withSandbox { sandbox in
+            try Data().write(to: sandbox.url("Icon\r"))
+            try FinderInfo.setHasCustomIcon(true, at: sandbox.root)
+            try VolumeRoot.stripSystemItems(from: sandbox.root)
+            #expect(FinderInfo.hasCustomIcon(at: sandbox.root))
+            #expect(exists(sandbox.url("Icon\r")))
+        }
+    }
+
+    @Test func strippingACleanFolderChangesNothing() throws {
+        try withSandbox { sandbox in
+            try sandbox.makeFolder("plain")
+            let before = try contents(of: sandbox.url("plain"))
+            try VolumeRoot.stripSystemItems(from: sandbox.url("plain"))
+            #expect(try contents(of: sandbox.url("plain")) == before)
+        }
+    }
+}
+
+@Suite struct VolumeSpaceTests {
+    @Test func systemReportsPlausibleNumbers() throws {
+        let space = try SystemVolumeSpace().space(at: FileManager.default.temporaryDirectory)
+        #expect(space.availableBytes > 0)
+        #expect(space.totalBytes >= space.availableBytes)
+    }
+
+    @Test func missingPathThrows() {
+        #expect(throws: (any Error).self) {
+            try SystemVolumeSpace().space(at: URL(fileURLWithPath: "/nonexistent/latchfold"))
+        }
+    }
+
+    @Test func valueKeepsItsNumbers() {
+        let space = VolumeSpace(availableBytes: 5, totalBytes: 9)
+        #expect(space.availableBytes == 5)
+        #expect(space.totalBytes == 9)
+        #expect(space == VolumeSpace(availableBytes: 5, totalBytes: 9))
+    }
+
+    @Test(arguments: [(0, 0), (9, 9), (10, 11), (1_000, 1_100), (1_000_000_000, 1_100_000_000)])
+    func copyNeedsTenPercentReserve(content: Int64, expected: Int64) {
+        #expect(SpaceRequirement.forCopy(ofBytes: content) == expected)
+    }
+
+    @Test func imageNeedsItsOwnOverheadOnTop() {
+        #expect(SpaceRequirement.imageOverheadBytes == 67_108_864)
+        #expect(SpaceRequirement.forImage(holdingBytes: 0) == 67_108_864)
+        #expect(SpaceRequirement.forImage(holdingBytes: 1_000) == 1_100 + 67_108_864)
+    }
+
+    /// Das Image fasst so viel wie die Disk, mindestens aber seinen Inhalt.
+    @Test func imageCapacityIsTheDiskUnlessContentIsLarger() {
+        let small = VolumeSpace(availableBytes: 0, totalBytes: 1_000)
+        let large = VolumeSpace(availableBytes: 0, totalBytes: 1 << 40)
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 0, on: large) == 1 << 40)
+        #expect(SpaceRequirement.imageCapacity(holdingBytes: 2_000, on: small) == 2_200 + 67_108_864)
+    }
+
+    @Test func requirementBoundary() throws {
+        let volume = VolumeSpace(availableBytes: 100, totalBytes: 1_000)
+        try SpaceRequirement.require(100, on: volume)
+        try SpaceRequirement.require(0, on: volume)
+        #expect(throws: VaultError.insufficientSpace(requiredBytes: 101, availableBytes: 100)) {
+            try SpaceRequirement.require(101, on: volume)
+        }
+    }
+}

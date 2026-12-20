@@ -1,13 +1,13 @@
 import CryptoKit
 import Foundation
 
-/// Ablage des Konfigurationsschlüssels. Produktiv der Schlüsselbund.
+/// Ablage des Konfigurationsschlüssels. Produktiv `HardwareConfigurationKeyStore`.
 public protocol ConfigurationKeyStore: Sendable {
     func loadKey() throws -> Data?
     func storeKey(_ key: Data) throws
 }
 
-/// Ablage der verschlüsselten Konfiguration. Produktiv eine Datei.
+/// Ablage eines Blobs als Ganzes. Produktiv `FileBlobStore`.
 public protocol ConfigurationBlobStore: Sendable {
     func loadBlob() throws -> Data?
     func storeBlob(_ blob: Data) throws

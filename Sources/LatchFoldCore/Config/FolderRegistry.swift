@@ -19,6 +19,8 @@ public struct RegisteredFolder: Codable, Equatable, Identifiable, Sendable {
     public var bookmark: Data?
     public var state: FolderState
     public var touchIDEnabled: Bool
+    /// Zählerstand der Fehlversuche. Liegt mit dem Register in der verschlüsselten Konfiguration.
+    public var lockout: LockoutState
 
     public init(
         id: UUID = UUID(),
@@ -26,7 +28,8 @@ public struct RegisteredFolder: Codable, Equatable, Identifiable, Sendable {
         path: String,
         bookmark: Data? = nil,
         state: FolderState = .locked,
-        touchIDEnabled: Bool = false
+        touchIDEnabled: Bool = false,
+        lockout: LockoutState = LockoutState()
     ) {
         self.id = id
         self.displayName = displayName
@@ -34,6 +37,7 @@ public struct RegisteredFolder: Codable, Equatable, Identifiable, Sendable {
         self.bookmark = bookmark
         self.state = state
         self.touchIDEnabled = touchIDEnabled
+        self.lockout = lockout
     }
 
     /// Entfernt `.`, `..` und doppelte Schrägstriche, damit derselbe Ordner nicht zweimal

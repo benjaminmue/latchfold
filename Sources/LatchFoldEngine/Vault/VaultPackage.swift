@@ -1,0 +1,96 @@
+import Foundation
+import LatchFoldCore
+
+public enum VaultError: Error, Equatable, Sendable {
+    /// Kein gewöhnlicher Ordner: fehlt, ist eine Datei, ein symbolischer Link oder ein Volume.
+    case notAFolder(String)
+    /// Kein Paket von LatchFold: falsche Endung, oder Header oder Image fehlen.
+    case notAPackage(String)
+    /// Am Zielpfad liegt schon etwas.
+    case destinationExists(String)
+    case insufficientSpace(requiredBytes: Int64, availableBytes: Int64)
+    /// Die Kopie weicht vom Original ab. Das Original bleibt unangetastet.
+    case verificationFailed(relativePath: String)
+    case alreadyUnlocked
+    /// Direkt im Ordner liegt ein Eintrag mit einem Namen, den macOS auf jedem Volume selbst
+    /// verwendet, zum Beispiel `.Trashes`. Im Image wäre er vom System nicht zu unterscheiden.
+    case reservedName(String)
+    /// Am Ort des Ordners liegt etwas, das nicht LatchFold gehört.
+    case mountpointOccupied(String)
+    /// Ein Journal verweist auf Pfade, die nicht zu einem Vorgang von LatchFold passen.
+    case journalInconsistent(String)
+}
+
+/// Das Paket eines geschützten Ordners: `Name.latchfold` mit `header.json` und `data.sparsebundle`.
+public struct VaultPackage: Equatable, Sendable {
+    public static let pathExtension = "latchfold"
+    static let headerFileName = "header.json"
+    static let imageFileName = "data.sparsebundle"
+
+    public let url: URL
+
+    /// Für ein vorhandenes Paket. Geprüft wird nur die Endung.
+    public init(url: URL) throws {
+        guard url.pathExtension == Self.pathExtension else {
+            throw VaultError.notAPackage(url.path)
+        }
+        self.init(directory: url)
+    }
+
+    /// Das Paket, das zu einem Ordner gehört: gleicher Ort, Name plus Endung.
+    public init(protecting folder: URL) {
+        self.init(directory: folder.standardizedFileURL.appendingPathExtension(Self.pathExtension))
+    }
+
+    /// Für den Ordner, in dem ein Paket erst entsteht. Er trägt die Endung noch nicht.
+    init(directory: URL) {
+        url = URL(fileURLWithPath: directory.standardizedFileURL.path, isDirectory: true)
+    }
+
+    /// Name des Ordners, wie der Benutzer ihn kennt.
+    public var displayName: String {
+        folder.lastPathComponent
+    }
+
+    /// Ort des Ordners. Entsperrt hängt hier das Volume.
+    public var folder: URL {
+        url.deletingPathExtension()
+    }
+
+    var header: URL {
+        url.appendingPathComponent(Self.headerFileName)
+    }
+
+    var image: URL {
+        url.appendingPathComponent(Self.imageFileName, isDirectory: true)
+    }
+
+    /// Ob Header und Image vorhanden sind.
+    var isComplete: Bool {
+        let files = FileManager.default
+        return files.fileExists(atPath: header.path) && files.fileExists(atPath: image.path)
+    }
+
+    public func readHeader() throws -> VaultHeader {
+        guard let data = try FileBlobStore(url: header).loadBlob() else {
+            throw VaultError.notAPackage(url.path)
+        }
+        return try VaultHeader.decode(data)
+    }
+
+    /// Ersetzt den Header als Ganzes. Ein ungültiger Header wird nicht geschrieben.
+    public func writeHeader(_ header: VaultHeader) throws {
+        try header.validate()
+        try FileBlobStore(url: self.header).storeBlob(header.encoded())
+    }
+
+    /// Liest den Header, wendet `change` an und speichert das Ergebnis. Der Weg für
+    /// Passwortwechsel, neue Wiederherstellungscodes, verbrauchte Codes und Touch ID.
+    /// Wirft `change`, bleibt die Datei unverändert.
+    public func updateHeader<Value>(_ change: (inout VaultHeader) throws -> Value) throws -> Value {
+        var header = try readHeader()
+        let value = try change(&header)
+        try writeHeader(header)
+        return value
+    }
+}

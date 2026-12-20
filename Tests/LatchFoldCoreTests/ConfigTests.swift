@@ -15,15 +15,19 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         #expect(folder.bookmark == nil)
         #expect(folder.state == .locked)
         #expect(!folder.touchIDEnabled)
+        #expect(folder.lockout == LockoutState())
         #expect(folder.id != RegisteredFolder(displayName: "Tax", path: "/Users/test/Tax").id)
     }
 
     @Test func keepsExplicitValues() {
         let id = UUID()
         let folder = RegisteredFolder(
-            id: id, displayName: "Tax", path: "/a", bookmark: Data([1, 2]), state: .blocked, touchIDEnabled: true
+            id: id, displayName: "Tax", path: "/a", bookmark: Data([1, 2]), state: .blocked, touchIDEnabled: true,
+            lockout: LockoutState(stageIndex: 1, failuresInStage: 2, totalFailures: 7, lockedUntil: Fixture.now)
         )
         #expect(folder.id == id)
+        #expect(folder.lockout.totalFailures == 7)
+        #expect(folder.lockout.lockedUntil == Fixture.now)
         #expect(folder.bookmark == Data([1, 2]))
         #expect(folder.state == .blocked)
         #expect(folder.touchIDEnabled)
@@ -47,7 +51,8 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
 
     @Test func codableRoundTrip() throws {
         let original = RegisteredFolder(
-            displayName: "Tax", path: "/a", bookmark: Data([9]), state: .offline, touchIDEnabled: true
+            displayName: "Tax", path: "/a", bookmark: Data([9]), state: .offline, touchIDEnabled: true,
+            lockout: LockoutState(stageIndex: 2, failuresInStage: 1, totalFailures: 11, lockedUntil: Fixture.now)
         )
         let decoded = try JSONDecoder().decode(RegisteredFolder.self, from: JSONEncoder().encode(original))
         #expect(decoded == original)
