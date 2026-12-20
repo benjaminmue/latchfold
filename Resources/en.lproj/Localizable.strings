@@ -178,9 +178,12 @@
 "settings.lockout.stage.first" = "After";
 "settings.lockout.stage.next" = "Then after";
 "settings.lockout.stage.middle" = "wrong passwords, block for";
-"settings.lockout.stage.end" = "minutes";
+"settings.lockout.unit.minutes" = "minutes";
+"settings.lockout.unit.hours" = "hours";
+"settings.lockout.unit.days" = "days";
 "settings.lockout.stage.attemptsLabel" = "Wrong passwords in stage %d";
-"settings.lockout.stage.minutesLabel" = "Minutes blocked in stage %d";
+"settings.lockout.stage.durationLabel" = "Blocked time in stage %d";
+"settings.lockout.stage.unitLabel" = "Unit of the blocked time in stage %d";
 "settings.lockout.stage.remove" = "Remove stage %d";
 "settings.lockout.addStage" = "+ Add stage";
 "settings.lockout.explanation" = "The rule applies to every folder and to the app password. The last stage repeats. A correct password resets the count.";

@@ -178,9 +178,12 @@
 "settings.lockout.stage.first" = "Nach";
 "settings.lockout.stage.next" = "Danach nach";
 "settings.lockout.stage.middle" = "Fehlversuchen blockieren für";
-"settings.lockout.stage.end" = "Minuten";
+"settings.lockout.unit.minutes" = "Minuten";
+"settings.lockout.unit.hours" = "Stunden";
+"settings.lockout.unit.days" = "Tage";
 "settings.lockout.stage.attemptsLabel" = "Falsche Passwörter in Stufe %d";
-"settings.lockout.stage.minutesLabel" = "Minuten blockiert in Stufe %d";
+"settings.lockout.stage.durationLabel" = "Sperrdauer in Stufe %d";
+"settings.lockout.stage.unitLabel" = "Einheit der Sperrdauer in Stufe %d";
 "settings.lockout.stage.remove" = "Stufe %d entfernen";
 "settings.lockout.addStage" = "+ Stufe hinzufügen";
 "settings.lockout.explanation" = "Die Regel gilt für jeden Ordner und für das App-Passwort. Die letzte Stufe wiederholt sich. Ein richtiges Passwort setzt die Zählung zurück.";

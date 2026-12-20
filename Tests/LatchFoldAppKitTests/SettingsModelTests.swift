@@ -140,28 +140,42 @@ import Testing
         let world = try TestWorld()
         let model = try await opened(world)
         #expect(model.preset == .standard)
-        #expect(model.stages == [LockoutStageDraft(attempts: 5, minutes: 60)])
+        #expect(model.stages == [LockoutStageDraft(attempts: 5, amount: 1, unit: .hours)])
 
         await model.select(.escalating)
         #expect(model.preset == .escalating && model.stages.count == 3)
         #expect(await world.service.settings().lockoutPolicy == .escalating)
 
-        // "Eigene" lässt die Stufen stehen und macht sie bearbeitbar.
+        // "Eigene" beginnt bei der eigenen Vorgabe, nicht bei den Stufen von "Eskalierend".
         await model.select(.custom)
-        #expect(model.preset == .custom && model.settings.lockoutPolicy == .escalating)
+        #expect(model.preset == .custom && model.settings.lockoutPolicy == .customDefault)
+        #expect(model.stages == [
+            LockoutStageDraft(attempts: 3, amount: 15, unit: .minutes),
+            LockoutStageDraft(attempts: 3, amount: 1, unit: .hours),
+            LockoutStageDraft(attempts: 3, amount: 1, unit: .days),
+        ])
+        // Noch einmal gewählt bleibt, was eingestellt ist.
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 3, amount: 10, unit: .minutes))
+        await model.select(.custom)
+        #expect(model.stages[0] == LockoutStageDraft(attempts: 3, amount: 10, unit: .minutes))
 
-        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 3, minutes: 10))
-        #expect(model.stages[0] == LockoutStageDraft(attempts: 3, minutes: 10))
-        await model.setStage(at: 1, to: LockoutStageDraft(attempts: 0, minutes: -5))
-        #expect(model.stages[1] == LockoutStageDraft(attempts: 1, minutes: 1))
-        await model.setStage(at: 9, to: LockoutStageDraft(attempts: 3, minutes: 10))
+        await model.setStage(at: 1, to: LockoutStageDraft(attempts: 0, amount: -5, unit: .minutes))
+        #expect(model.stages[1] == LockoutStageDraft(attempts: 1, amount: 1, unit: .minutes))
+        await model.setStage(at: 9, to: LockoutStageDraft(attempts: 3, amount: 10, unit: .minutes))
         #expect(model.stages.count == 3)
 
         await model.addStage()
         #expect(model.stages.count == 4 && model.stages[3] == model.stages[2])
         await model.removeStage(at: 0)
         await model.removeStage(at: 7)
-        #expect(model.stages.count == 3 && model.stages[0] == LockoutStageDraft(attempts: 1, minutes: 1))
+        #expect(model.stages.count == 3)
+        #expect(model.stages[0] == LockoutStageDraft(attempts: 1, amount: 1, unit: .minutes))
+
+        // Zurück von einer Vorgabe kommen die zuletzt eingestellten eigenen Stufen wieder.
+        let custom = model.stages
+        await model.select(.escalating)
+        await model.select(.custom)
+        #expect(model.preset == .custom && model.stages == custom)
 
         await model.select(.standard)
         #expect(model.preset == .standard && model.stages.count == 1)
@@ -173,6 +187,33 @@ import Testing
         // Beim nächsten Öffnen entscheidet wieder der Inhalt der Regel.
         await model.load()
         #expect(model.preset == .custom)
+    }
+
+    /// Stunden und Tage sind wählbar, gespeichert werden Sekunden.
+    @Test func stageDurationsHaveAUnit() async throws {
+        let world = try TestWorld()
+        let model = try await opened(world)
+        await model.select(.custom)
+        func seconds(_ index: Int) async -> Int64? {
+            await world.service.settings().lockoutPolicy.stages[index].lockout.components.seconds
+        }
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 90, unit: .minutes))
+        #expect(await seconds(0) == 5400)
+        #expect(model.stages[0] == LockoutStageDraft(attempts: 4, amount: 90, unit: .minutes))
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 6, unit: .hours))
+        #expect(await seconds(0) == 21600 && model.stages[0].unit == .hours && model.stages[0].amount == 6)
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 3, unit: .days))
+        #expect(await seconds(0) == 259_200)
+        #expect(model.stages[0] == LockoutStageDraft(attempts: 4, amount: 3, unit: .days))
+        // Was in einer grösseren Einheit aufgeht, zeigt sich in ihr.
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 48, unit: .hours))
+        #expect(model.stages[0] == LockoutStageDraft(attempts: 4, amount: 2, unit: .days))
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 1_000_000, unit: .days))
+        #expect(model.stages[0].amount == LockoutStageDraft.maximumAmount)
+        #expect(LockoutUnit.allCases.map(\.seconds) == [60, 3600, 86400])
+        // Sekundengenaue Regeln aus einer von Hand geänderten Konfiguration: aufgerundete Minuten.
+        #expect(LockoutStageDraft(LockoutStage(attempts: 2, lockout: .seconds(61)))
+            == LockoutStageDraft(attempts: 2, amount: 2, unit: .minutes))
     }
 
     /// Das Einschalten von "Ordner vernichten" gilt erst nach erneuter Anmeldung.

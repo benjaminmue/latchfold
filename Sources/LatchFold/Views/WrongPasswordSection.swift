@@ -39,14 +39,19 @@ struct WrongPasswordSection: View {
         ForEach(Array(model.stages.enumerated()), id: \.offset) { index, stage in
             HStack {
                 Text(loc(index == 0 ? "settings.lockout.stage.first" : "settings.lockout.stage.next"))
-                NumberField(label: loc("settings.lockout.stage.attemptsLabel", index + 1), value: stage.attempts) { attempts in
-                    Task { await model.setStage(at: index, to: LockoutStageDraft(attempts: attempts, minutes: stage.minutes)) }
-                }
+                NumberField(label: loc("settings.lockout.stage.attemptsLabel", index + 1), value: stage.attempts,
+                            commit: set(index, stage) { $0.attempts = $1 })
                 Text(loc("settings.lockout.stage.middle"))
-                NumberField(label: loc("settings.lockout.stage.minutesLabel", index + 1), value: stage.minutes) { minutes in
-                    Task { await model.setStage(at: index, to: LockoutStageDraft(attempts: stage.attempts, minutes: minutes)) }
+                NumberField(label: loc("settings.lockout.stage.durationLabel", index + 1), value: stage.amount,
+                            commit: set(index, stage) { $0.amount = $1 })
+                Picker(loc("settings.lockout.stage.unitLabel", index + 1), selection: Binding(
+                    get: { stage.unit },
+                    set: { unit in set(index, stage) { $0.unit = $1 }(unit) }
+                )) {
+                    ForEach(LockoutUnit.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Text(loc("settings.lockout.stage.end"))
+                .labelsHidden()
+                .fixedSize()
                 if isCustom, model.stages.count > 1 {
                     Button {
                         Task { await model.removeStage(at: index) }
@@ -63,6 +68,17 @@ struct WrongPasswordSection: View {
             Button(loc("settings.lockout.addStage")) {
                 Task { await model.addStage() }
             }
+        }
+    }
+
+    /// Übernimmt einen geänderten Wert in die Stufe und speichert sie.
+    private func set<Value>(
+        _ index: Int, _ stage: LockoutStageDraft, _ change: @escaping (inout LockoutStageDraft, Value) -> Void
+    ) -> (Value) -> Void {
+        { value in
+            var draft = stage
+            change(&draft, value)
+            Task { await model.setStage(at: index, to: draft) }
         }
     }
 
@@ -117,5 +133,15 @@ struct WrongPasswordSection: View {
     private func cancelReauthorization() {
         reauthorizationPassword = ""
         model.cancelReauthorization()
+    }
+}
+
+extension LockoutUnit {
+    var title: String {
+        switch self {
+        case .minutes: loc("settings.lockout.unit.minutes")
+        case .hours: loc("settings.lockout.unit.hours")
+        case .days: loc("settings.lockout.unit.days")
+        }
     }
 }

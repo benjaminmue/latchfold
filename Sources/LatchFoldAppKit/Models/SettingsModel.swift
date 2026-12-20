@@ -2,24 +2,47 @@ import Combine
 import Foundation
 import LatchFoldCore
 
+/// Einheit, in der die Einstellungen eine Sperrdauer zeigen. Gespeichert werden immer Sekunden.
+public enum LockoutUnit: String, CaseIterable, Sendable {
+    case minutes, hours, days
+
+    public var seconds: Int64 {
+        switch self {
+        case .minutes: 60
+        case .hours: 3600
+        case .days: 86400
+        }
+    }
+}
+
 /// Eine Stufe der Regel für Fehlversuche, wie die Einstellungen sie bearbeiten.
 public struct LockoutStageDraft: Equatable, Sendable {
+    /// Obergrenze für die Zahl im Feld. Sie hält die Dauer weit weg von jedem Überlauf.
+    public static let maximumAmount = 9999
+
     public var attempts: Int
-    public var minutes: Int
+    public var amount: Int
+    public var unit: LockoutUnit
 
-    public init(attempts: Int, minutes: Int) {
+    public init(attempts: Int, amount: Int, unit: LockoutUnit) {
         self.attempts = attempts
-        self.minutes = minutes
+        self.amount = amount
+        self.unit = unit
     }
 
+    /// Zeigt die Dauer in der grössten Einheit, in der sie aufgeht: 3600 Sekunden sind
+    /// "1 Stunde", 5400 Sekunden "90 Minuten". Angebrochene Minuten zählen als ganze.
     init(_ stage: LockoutStage) {
+        let seconds = stage.lockout.components.seconds
         attempts = stage.attempts
-        minutes = max(Int(stage.lockout.components.seconds / 60), 1)
+        unit = LockoutUnit.allCases.last { seconds % $0.seconds == 0 } ?? .minutes
+        amount = Int(max((seconds + unit.seconds - 1) / unit.seconds, 1))
     }
 
-    /// Die Stufe mit Werten im gültigen Bereich: mindestens ein Versuch, mindestens eine Minute.
+    /// Die Stufe mit Werten im gültigen Bereich: mindestens ein Versuch, mindestens eine Einheit.
     var stage: LockoutStage {
-        LockoutStage(attempts: max(attempts, 1), lockout: .seconds(max(minutes, 1) * 60))
+        let amount = Int64(min(max(amount, 1), Self.maximumAmount))
+        return LockoutStage(attempts: max(attempts, 1), lockout: .seconds(amount * unit.seconds))
     }
 }
 
@@ -61,6 +84,8 @@ public final class SettingsModel: ObservableObject {
     /// Auswahl unter "Falsches Passwort". "Eigene" bleibt gewählt, auch wenn die Stufen
     /// gerade einer Vorgabe gleichen.
     @Published public private(set) var preset = LockoutPolicy.Preset.standard
+    /// Die eigenen Stufen, zu denen "Eigene" zurückkehrt, nachdem eine Vorgabe gewählt war.
+    private var lastCustomStages = LockoutPolicy.customDefault.stages
     @Published public private(set) var pendingReauthorization: Reauthorization?
     @Published public private(set) var failure: FailureReason?
 
@@ -150,7 +175,13 @@ public final class SettingsModel: ObservableObject {
         switch preset {
         case .standard: await setStages(LockoutPolicy.standard.stages)
         case .escalating: await setStages(LockoutPolicy.escalating.stages)
-        case .custom: break
+        case .custom:
+            // Eigene Stufen beginnen bei ihrer eigenen Vorgabe oder bei dem, was in diesem
+            // Fenster zuletzt als eigene Regel eingestellt war. Nie bei den Stufen der Vorgabe,
+            // die gerade gewählt war.
+            if settings.lockoutPolicy.preset != .custom {
+                await setStages(lastCustomStages)
+            }
         }
     }
 
@@ -295,6 +326,9 @@ public final class SettingsModel: ObservableObject {
             return
         }
         await apply { $0.lockoutPolicy = policy }
+        if settings.lockoutPolicy.preset == .custom {
+            lastCustomStages = settings.lockoutPolicy.stages
+        }
         if let preset {
             self.preset = preset
         }

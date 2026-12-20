@@ -35,6 +35,10 @@ private func failures(_ count: Int) -> [LockoutEvent] {
         ])
         #expect(LockoutPolicy.escalating.destroyAfterTotalFailures == nil)
         #expect(LockoutPolicy.escalating.preset == .escalating)
+        // Der Ausgangspunkt für eigene Regeln ist keine der beiden Vorgaben.
+        #expect(LockoutPolicy.customDefault.preset == .custom)
+        #expect(LockoutPolicy.customDefault.stages.map(\.lockout) == [.seconds(900), .seconds(3600), .seconds(86400)])
+        #expect(LockoutPolicy.customDefault.stages.allSatisfy { $0.attempts == 3 })
     }
 
     @Test func customPolicyKeepsItsValues() throws {

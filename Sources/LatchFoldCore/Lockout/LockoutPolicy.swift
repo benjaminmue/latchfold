@@ -61,6 +61,17 @@ public struct LockoutPolicy: Codable, Equatable, Sendable {
         destroyAfterTotalFailures: nil
     )
 
+    /// Ausgangspunkt für eine eigene Regel: je 3 Versuche, dann 15 Minuten, 1 Stunde, 1 Tag.
+    /// Bewusst keine der beiden Vorgaben, damit "Eigene" nicht wie eine von ihnen aussieht.
+    public static let customDefault = LockoutPolicy(
+        uncheckedStages: [
+            LockoutStage(attempts: 3, lockout: .seconds(900)),
+            LockoutStage(attempts: 3, lockout: .seconds(3600)),
+            LockoutStage(attempts: 3, lockout: .seconds(86400)),
+        ],
+        destroyAfterTotalFailures: nil
+    )
+
     public let stages: [LockoutStage]
     /// Ordner vernichten nach so vielen Fehlversuchen seit dem letzten Erfolg. `nil` heisst aus.
     public let destroyAfterTotalFailures: Int?
