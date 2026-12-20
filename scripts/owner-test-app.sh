@@ -66,20 +66,31 @@ step "4. Lock wizard" \
     "Step 3: 8 recovery codes in two columns. Try Copy, Save as file... and Print... (cancel" \
     "        the print dialog). Note one code for later. Tick the box, click 'Lock folder'." \
     "Expected: a progress bar, then '\"Tax 2026\" is locked.'" \
-    "Expected in Finder: 'Tax 2026' is now one item with the locked-folder icon."
+    "Expected in Finder: 'Tax 2026' is now one item with the locked-folder icon." \
+    "Note: with Finder > Settings > Advanced > 'Show all filename extensions' enabled, the" \
+    "item is shown as 'Tax 2026.latchfold'. That is expected, here and in the next steps."
 
 step "5. Double-click and Touch ID" \
-    "Double-click 'Tax 2026' in Finder." \
+    "Double-click 'Tax 2026' (or 'Tax 2026.latchfold', see the note in step 4) in Finder." \
     "Expected: the panel 'Unlock \"Tax 2026\"' with 'Unlock with Touch ID' on top." \
     "Click it and touch the sensor. Expected: the system sheet names LatchFold and the folder." \
-    "Expected: the folder opens in Finder with a.txt and sub/b.txt, and carries a green badge."
+    "Expected: the folder opens in Finder with a.txt and sub/b.txt, and carries a green badge." \
+    "The icon and the badge change without leaving the Finder window." \
+    "Note: Finder treats an unlocked folder as a volume and offers 'Eject'. Try it: expected" \
+    "the folder is the locked item again within a few seconds, as after 'Lock now'." \
+    "Do NOT choose 'Erase Disk...': it deletes the contents. Then unlock again for step 6."
 
 step "6. Lock now" \
     "Right-click the unlocked 'Tax 2026' (in the Finder window of ~/LatchFoldTest)." \
     "Expected entries: Lock now, Change password..., New recovery codes..., Remove protection..." \
     "Choose 'Lock now'. Expected: the folder is the locked item again, without any question." \
-    "Variant: unlock again, open a.txt in TextEdit, choose 'Lock now'." \
-    "Expected: a message that names TextEdit. Nothing is forced. Close TextEdit."
+    "Variant: unlock again. TextEdit does not keep a file open, so use Terminal instead:" \
+    "  tail -f \"$TEST_ROOT/Tax 2026/a.txt\"" \
+    "Leave it running and choose 'Lock now'." \
+    "Expected: a message that the folder is in use and names 'tail'. Nothing is forced." \
+    "Stop tail with Control-C. Expected: the folder locks by itself within half a minute" \
+    "(or at once with 'Lock now')." \
+    "(A Terminal that did 'cd' into the folder holds it too: the message then names 'zsh'.)"
 
 step "7. Wrong password five times" \
     "Double-click 'Tax 2026' and enter a wrong password five times." \
@@ -91,7 +102,10 @@ step "8. Settings gate" \
     "Open LatchFold from ~/Applications again." \
     "Expected: 'LatchFold settings are locked'. A wrong app password is refused." \
     "Enter the app password. Expected: five sections in the sidebar." \
-    "Locked folders: 'Tax 2026' is listed as blocked, with 'Reveal in Finder'." \
+    "Locked folders: 'Tax 2026' is listed as blocked, with a magnifier button at the end" \
+    "  of the row (tooltip 'Reveal in Finder'). Location reads '~/LatchFoldTest'." \
+    "Wrong password: every stage has a unit menu (minutes, hours, days). Choosing Custom" \
+    "  shows three stages of its own (15 minutes, 1 hour, 1 day). Switch back to Standard." \
     "Wrong password: Standard is selected. Tick 'Destroy the folder after...':" \
     "  expected a confirmation that asks for the app password. Cancel it." \
     "Auto-lock: the first two boxes are ticked and disabled." \
