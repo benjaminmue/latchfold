@@ -48,7 +48,9 @@ public struct DiskutilImageTool: DiskImageTool {
     }
 
     public func detach(mountpoint: URL) throws {
-        try run(["eject", mountpoint.path], passphrase: nil)
+        try detachCompletely(mountpoint: mountpoint) {
+            try run(["eject", mountpoint.path], passphrase: nil)
+        }
     }
 
     @discardableResult

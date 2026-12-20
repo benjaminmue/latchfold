@@ -117,6 +117,7 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
     @Test func detach() throws {
         try tool.detach(mountpoint: mountpoint)
         #expect(runner.commands == [
+            Command(executable: "/usr/bin/hdiutil", arguments: ["info", "-plist"]),
             Command(executable: "/usr/bin/hdiutil", arguments: ["detach", "/tmp/x/Tax 2026"]),
         ])
     }
@@ -238,6 +239,7 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
         let runner = ScriptedRunner()
         try DiskutilImageTool(runner: runner).detach(mountpoint: mountpoint)
         #expect(runner.commands == [
+            Command(executable: "/usr/bin/hdiutil", arguments: ["info", "-plist"]),
             Command(executable: "/usr/sbin/diskutil", arguments: ["eject", "/tmp/x/Tax 2026"]),
         ])
     }
@@ -269,6 +271,107 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
     @Test func busyEjectIsReportedAsInUse() {
         let busy = ScriptedRunner { _ in CommandResult(exitCode: 1, errorOutput: "Unmount was dissented by PID 1") }
         #expect(throws: DiskImageError.inUse) { try DiskutilImageTool(runner: busy).detach(mountpoint: mountpoint) }
+    }
+}
+
+/// Das Werkzeug löst das Volume, scheitert aber am Gerät: das Image darf nicht entschlüsselt
+/// am System hängen bleiben.
+@Suite struct PartialDetachTests {
+    private let mountpoint = URL(fileURLWithPath: "/tmp/x/Tax 2026")
+
+    private static func listing(device: String, mountpoint: String) -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>images</key><array>
+          <dict><key>image-path</key><string>/tmp/other.sparsebundle</string></dict>
+          <dict><key>image-path</key><string>/tmp/x/Tax 2026.latchfold/data.sparsebundle</string>
+            <key>system-entities</key><array>
+              <dict><key>dev-entry</key><string>\(device)s1</string></dict>
+              <dict><key>dev-entry</key><string>\(device)</string></dict>
+              <dict><key>dev-entry</key><string>/dev/disk9s1</string>
+                <key>mount-point</key><string>\(mountpoint)</string></dict>
+            </array></dict>
+        </array></dict></plist>
+        """
+    }
+
+    @Test func readsDevicesAndMountpointsFromTheListing() {
+        let attached = AttachedImages(listing: Self.listing(device: "/dev/disk7", mountpoint: "/tmp/x/Tax 2026"))
+        #expect(attached.images == [.init(device: "/dev/disk7", mountpoints: ["/tmp/x/Tax 2026"])])
+        #expect(attached.device(mountedAt: mountpoint) == "/dev/disk7")
+        #expect(attached.device(mountedAt: URL(fileURLWithPath: "/tmp/x/Other")) == nil)
+        #expect(AttachedImages(listing: "").images.isEmpty)
+        #expect(AttachedImages(listing: "<plist><array/></plist>").images.isEmpty)
+    }
+
+    /// Antwortet auf die Liste mit einem angeschlossenen Image, auf das Aushängen mit "belegt"
+    /// und auf das Abhängen des Geräts mit `ejectExitCode`.
+    private func runner(listed: Bool = true, ejectExitCode: Int32 = 0) -> ScriptedRunner {
+        let listing = Self.listing(device: "/dev/disk7", mountpoint: mountpoint.path)
+        return ScriptedRunner { command in
+            switch command.arguments {
+            case ["info", "-plist"]: listed ? CommandResult(exitCode: 0, output: listing) : CommandResult(exitCode: 1)
+            case ["detach", "/dev/disk7"]: CommandResult(exitCode: ejectExitCode, errorOutput: "busy")
+            default: CommandResult(exitCode: 16, errorOutput: "Unmount was dissented by PID 1")
+            }
+        }
+    }
+
+    /// Der Ordner im Test ist nie eingehängt: genau die Lage nach einem halben Aushängen.
+    @Test(arguments: ToolKind.allCases)
+    func ejectsTheDeviceWhenOnlyTheVolumeWasReleased(kind: ToolKind) throws {
+        let runner = runner()
+        try kind.tool(runner: runner).detach(mountpoint: mountpoint)
+        #expect(runner.commands.last == Command(executable: "/usr/bin/hdiutil", arguments: ["detach", "/dev/disk7"]))
+        #expect(runner.commands.count == 3)
+    }
+
+    @Test func givesUpAfterAFewAttemptsWhenTheDeviceStaysBusy() {
+        let runner = runner(ejectExitCode: 16)
+        #expect(throws: DiskImageError.inUse) { try HdiutilImageTool(runner: runner).detach(mountpoint: mountpoint) }
+        #expect(runner.commands.filter { $0.arguments == ["detach", "/dev/disk7"] }.count == AttachedImages.ejectAttempts)
+    }
+
+    @Test func otherFailuresOfTheEjectAreReported() {
+        let runner = runner(ejectExitCode: 1)
+        #expect(throws: DiskImageError.commandFailed(tool: "hdiutil", exitCode: 1, message: "busy")) {
+            try HdiutilImageTool(runner: runner).detach(mountpoint: mountpoint)
+        }
+    }
+
+    @Test func withoutAKnownDeviceItStaysInUse() {
+        let runner = runner(listed: false)
+        #expect(throws: DiskImageError.inUse) { try HdiutilImageTool(runner: runner).detach(mountpoint: mountpoint) }
+        #expect(runner.commands.count == 2)
+    }
+
+    /// Mit echten Images: das Aushängen wird durch ein blosses Lösen des Volumes ersetzt und
+    /// meldet "belegt". Danach darf das Image nicht mehr angeschlossen sein.
+    @Test(arguments: ToolKind.allCases)
+    func realImageIsFullyDetached(kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let secret = String(repeating: "ab", count: 32)
+            let image = sandbox.url("data.sparsebundle")
+            let mountpoint = sandbox.url("Half")
+            try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
+            try kind.tool.create(image: image, capacityBytes: 64 << 20, volumeName: "Half", passphrase: secret)
+            try kind.tool.attach(image: image, mountpoint: mountpoint, passphrase: secret)
+
+            let listing = { try ProcessCommandRunner().run(Command(executable: "/usr/bin/hdiutil", arguments: ["info", "-plist"])).output }
+            #expect(AttachedImages(listing: try listing()).device(mountedAt: mountpoint) != nil)
+
+            let halfway = ScriptedRunner { command in
+                let real = ProcessCommandRunner()
+                guard command.arguments == ["detach", mountpoint.path] || command.arguments == ["eject", mountpoint.path]
+                else { return try real.run(command) }
+                _ = try real.run(Command(executable: "/usr/sbin/diskutil", arguments: ["unmount", mountpoint.path]))
+                return CommandResult(exitCode: 16, errorOutput: "Unmount was dissented by PID 1")
+            }
+            try kind.tool(runner: halfway).detach(mountpoint: mountpoint)
+
+            #expect(!MountTable.isMountpoint(mountpoint))
+            #expect(try !listing().contains(sandbox.root.lastPathComponent))
+        }
     }
 }
 

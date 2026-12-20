@@ -178,9 +178,13 @@ enum ToolKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
     var testDescription: String { rawValue }
 
     var tool: any DiskImageTool {
+        tool(runner: ProcessCommandRunner())
+    }
+
+    func tool(runner: any CommandRunning) -> any DiskImageTool {
         switch self {
-        case .diskutil: DiskutilImageTool()
-        case .hdiutil: HdiutilImageTool()
+        case .diskutil: DiskutilImageTool(runner: runner)
+        case .hdiutil: HdiutilImageTool(runner: runner)
         }
     }
 

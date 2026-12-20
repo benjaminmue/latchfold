@@ -29,7 +29,9 @@ public struct HdiutilImageTool: DiskImageTool {
     }
 
     public func detach(mountpoint: URL) throws {
-        try run(["detach", mountpoint.path], passphrase: nil)
+        try detachCompletely(mountpoint: mountpoint) {
+            try run(["detach", mountpoint.path], passphrase: nil)
+        }
     }
 
     /// `hdiutil` liest die Passphrase bis zum ersten Nullbyte.
