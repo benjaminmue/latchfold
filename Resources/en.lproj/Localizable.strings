@@ -186,6 +186,7 @@
 "settings.lockout.stage.unitLabel" = "Unit of the blocked time in stage %d";
 "settings.lockout.stage.remove" = "Remove stage %d";
 "settings.lockout.addStage" = "+ Add stage";
+"settings.lockout.editHint" = "Every value can be changed. The rule then becomes “Custom”.";
 "settings.lockout.explanation" = "The rule applies to every folder and to the app password. The last stage repeats. A correct password resets the count.";
 
 "settings.destroy.before" = "Destroy the folder after";

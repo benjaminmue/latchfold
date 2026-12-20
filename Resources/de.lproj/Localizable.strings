@@ -186,6 +186,7 @@
 "settings.lockout.stage.unitLabel" = "Einheit der Sperrdauer in Stufe %d";
 "settings.lockout.stage.remove" = "Stufe %d entfernen";
 "settings.lockout.addStage" = "+ Stufe hinzufügen";
+"settings.lockout.editHint" = "Jeder Wert lässt sich ändern. Aus der Regel wird dann «Eigene».";
 "settings.lockout.explanation" = "Die Regel gilt für jeden Ordner und für das App-Passwort. Die letzte Stufe wiederholt sich. Ein richtiges Passwort setzt die Zählung zurück.";
 
 "settings.destroy.before" = "Ordner vernichten nach insgesamt";

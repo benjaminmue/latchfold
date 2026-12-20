@@ -189,6 +189,45 @@ import Testing
         #expect(model.preset == .custom)
     }
 
+    /// Die Felder einer Vorgabe sind bearbeitbar: eine Änderung macht daraus eine eigene Regel
+    /// mit genau diesen Werten.
+    @Test func editingAPresetTurnsItIntoACustomRule() async throws {
+        let world = try TestWorld()
+        let model = try await opened(world)
+        #expect(model.preset == .standard)
+
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 4, amount: 1, unit: .hours))
+        #expect(model.preset == .custom)
+        #expect(model.stages == [LockoutStageDraft(attempts: 4, amount: 1, unit: .hours)])
+        #expect(await world.service.settings().lockoutPolicy.stages == [LockoutStage(attempts: 4, lockout: .seconds(3600))])
+
+        // "Eigene" behält die bearbeiteten Stufen, auch über eine Vorgabe hinweg.
+        await model.select(.standard)
+        #expect(model.stages == [LockoutStageDraft(attempts: 5, amount: 1, unit: .hours)])
+        await model.select(.custom)
+        #expect(model.stages == [LockoutStageDraft(attempts: 4, amount: 1, unit: .hours)])
+
+        // Aus "Eskalierend" heraus bleiben die übrigen Stufen, wie sie waren.
+        await model.select(.escalating)
+        await model.setStage(at: 1, to: LockoutStageDraft(attempts: 5, amount: 30, unit: .minutes))
+        #expect(model.preset == .custom)
+        #expect(model.stages == [
+            LockoutStageDraft(attempts: 5, amount: 1, unit: .hours),
+            LockoutStageDraft(attempts: 5, amount: 30, unit: .minutes),
+            LockoutStageDraft(attempts: 3, amount: 1, unit: .days),
+        ])
+        await model.select(.escalating)
+        await model.removeStage(at: 2)
+        #expect(model.preset == .custom && model.stages.count == 2)
+
+        // Die Schwelle zum Vernichten bleibt beim Bearbeiten der Stufen unberührt.
+        await model.setDestroy(enabled: true, threshold: 9)
+        await model.confirmReauthorization(password: TestWorld.appPassword)
+        await model.select(.standard)
+        await model.setStage(at: 0, to: LockoutStageDraft(attempts: 5, amount: 2, unit: .hours))
+        #expect(model.preset == .custom && model.destroyThreshold == 9)
+    }
+
     /// Stunden und Tage sind wählbar, gespeichert werden Sekunden.
     @Test func stageDurationsHaveAUnit() async throws {
         let world = try TestWorld()

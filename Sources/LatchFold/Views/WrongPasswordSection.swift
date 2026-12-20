@@ -20,6 +20,10 @@ struct WrongPasswordSection: View {
             .pickerStyle(.segmented)
             .fixedSize()
             stages
+            if model.preset != .custom {
+                Text(loc("settings.lockout.editHint")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(loc("settings.lockout.explanation")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
@@ -31,10 +35,8 @@ struct WrongPasswordSection: View {
         )) { reauthorization }
     }
 
-    private var isCustom: Bool {
-        model.preset == .custom
-    }
-
+    /// Die Stufen sind bei jeder Regel bearbeitbar. Wer an einer Vorgabe etwas ändert, hat
+    /// damit eine eigene Regel: das Modell wechselt dann auf "Eigene" und behält die Werte.
     @ViewBuilder private var stages: some View {
         ForEach(Array(model.stages.enumerated()), id: \.offset) { index, stage in
             HStack {
@@ -52,7 +54,7 @@ struct WrongPasswordSection: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                if isCustom, model.stages.count > 1 {
+                if model.stages.count > 1 {
                     Button {
                         Task { await model.removeStage(at: index) }
                     } label: {
@@ -62,12 +64,9 @@ struct WrongPasswordSection: View {
                     .accessibilityLabel(loc("settings.lockout.stage.remove", index + 1))
                 }
             }
-            .disabled(!isCustom)
         }
-        if isCustom {
-            Button(loc("settings.lockout.addStage")) {
-                Task { await model.addStage() }
-            }
+        Button(loc("settings.lockout.addStage")) {
+            Task { await model.addStage() }
         }
     }
 
