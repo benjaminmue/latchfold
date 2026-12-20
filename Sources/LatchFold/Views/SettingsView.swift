@@ -12,7 +12,7 @@ struct SettingsView: View {
             case .unlocked: sections
             }
         }
-        .frame(minWidth: 760, minHeight: 480)
+        .frame(minWidth: 940, minHeight: 480)
     }
 
     private var sections: some View {
@@ -157,59 +157,66 @@ private struct RowButton: View {
             Label(title, systemImage: symbol).labelStyle(.iconOnly)
         }
         .buttonStyle(.borderless)
+        .frame(width: FolderRowText.symbolButtonWidth)
         .help(title)
+    }
+}
+
+/// Die Texte einer Zeile der Ordnerliste. Die Ansicht zeigt sie, und der Prüfhaken misst an
+/// ihnen, ob im echten Fenster etwas abgeschnitten ist.
+struct FolderRowText {
+    static let actionSpacing: CGFloat = 8
+    /// Platz einer Taste, die nur ein Symbol zeigt.
+    static let symbolButtonWidth: CGFloat = 22
+    /// Platz des Schloss-Symbols vor dem Namen, mit Abstand.
+    static let nameSymbolWidth: CGFloat = 24
+
+    let folder: FolderSummary
+
+    var state: String {
+        if folder.state == .blocked, let until = folder.blockedUntil {
+            return loc("settings.folders.blockedUntil", Format.time(until))
+        }
+        return folder.state.label
+    }
+
+    var size: String {
+        folder.sizeBytes.map(Format.size) ?? ""
+    }
+
+    func location(limit: Int) -> String {
+        DisplayPath.short(folder.location, limit: limit)
+    }
+
+    /// Breite der Tasten am Ende der Zeile: das Symbol, bei blockierten Ordnern davor
+    /// "Sperre aufheben".
+    var actionsWidth: CGFloat {
+        let unblock = TextWidth.body(loc("settings.folders.unblock")) + Self.actionSpacing
+        return Self.symbolButtonWidth + (folder.state == .blocked ? unblock : 0)
     }
 }
 
 struct FoldersSection: View {
     @ObservedObject var model: SettingsModel
-    /// Zeichen, die in der Spalte "Ort" bei üblicher Fensterbreite Platz haben.
-    private static let locationLimit = 20
+
+    /// Spaltenbreiten für die Tabelle in dieser Breite, mit den Texten, die gerade darin stehen.
+    static func layout(for folders: [FolderSummary], tableWidth: CGFloat) -> FolderTableLayout {
+        let rows = folders.map(FolderRowText.init)
+        func widest(_ title: String, _ texts: [String]) -> CGFloat {
+            ([title] + texts).map(TextWidth.body).max() ?? 0
+        }
+        return FolderTableLayout(
+            tableWidth: tableWidth,
+            state: widest(loc("settings.folders.state"), rows.map(\.state)),
+            size: widest(loc("settings.folders.size"), rows.map(\.size)),
+            actions: rows.map(\.actionsWidth).max() ?? FolderRowText.symbolButtonWidth
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Table(model.folders) {
-                TableColumn(loc("settings.folders.folder")) { folder in
-                    Label(folder.name, systemImage: folder.state == .unlocked ? "lock.open.fill" : "lock.fill")
-                        .help(folder.name)
-                }
-                .width(min: 100, ideal: 125)
-                TableColumn(loc("settings.folders.location")) { folder in
-                    Text(DisplayPath.short(folder.location, limit: Self.locationLimit)).truncationMode(.middle).help(folder.location)
-                }
-                .width(min: 100, ideal: 140)
-                TableColumn(loc("settings.folders.state")) { folder in
-                    Text(stateText(of: folder))
-                }
-                .width(min: 70, ideal: 80)
-                // Die Taste steht in der letzten Spalte statt in einer eigenen. Die Tabelle legt
-                // die Spalten in ihrer Wunschbreite an und staucht sie nicht: zusammen müssen die
-                // Wunschbreiten in das Fenster in seiner Anfangsgrösse passen.
-                TableColumn(loc("settings.folders.size")) { folder in
-                    HStack(spacing: 6) {
-                        Text(folder.sizeBytes.map(Format.size) ?? "")
-                        Spacer(minLength: 0)
-                        if folder.state == .blocked {
-                            Button(loc("settings.folders.unblock")) { model.requestUnblock(folder.id) }
-                                .controlSize(.small)
-                        }
-                        if folder.state == .offline {
-                            RowButton(title: loc("settings.folders.forget"), symbol: "trash") {
-                                Task { await model.forget(folder.id) }
-                            }
-                        } else {
-                            RowButton(title: loc("settings.folders.reveal"), symbol: "magnifyingglass") {
-                                NSWorkspace.shared.activateFileViewerSelecting([folder.revealURL])
-                            }
-                        }
-                    }
-                }
-                .width(min: 85, ideal: 90)
-            }
-            .overlay {
-                if model.folders.isEmpty {
-                    Text(loc("settings.folders.empty")).foregroundStyle(.secondary)
-                }
+            GeometryReader { proxy in
+                table(Self.layout(for: model.folders, tableWidth: proxy.size.width))
             }
             // Ohne `fixedSize`: neben der Tabelle meldet die Spalte sonst eine unbegrenzte
             // Wunschhöhe, und die geteilte Ansicht wächst im echten Fenster über dessen Rand hinaus.
@@ -225,11 +232,59 @@ struct FoldersSection: View {
         }
     }
 
-    private func stateText(of folder: FolderSummary) -> String {
-        if folder.state == .blocked, let until = folder.blockedUntil {
-            return loc("settings.folders.blockedUntil", Format.time(until))
+    /// Jede Spalte hat eine feste Breite aus `FolderTableLayout`. Mit dem Fenster ändert sich
+    /// die Breite der Tabelle, und mit ihr die Spalten.
+    private func table(_ layout: FolderTableLayout) -> some View {
+        Table(model.folders) {
+            TableColumn(loc("settings.folders.folder")) { folder in
+                Label(folder.name, systemImage: folder.state == .unlocked ? "lock.open.fill" : "lock.fill")
+                    .help(folder.name)
+            }
+            .width(layout.folder)
+            TableColumn(loc("settings.folders.location")) { folder in
+                Text(FolderRowText(folder: folder).location(limit: layout.locationCharacterLimit))
+                    .truncationMode(.middle).help(folder.location)
+            }
+            .width(layout.location)
+            TableColumn(loc("settings.folders.state")) { folder in
+                Text(FolderRowText(folder: folder).state)
+            }
+            .width(layout.state)
+            TableColumn(loc("settings.folders.size")) { folder in
+                Text(FolderRowText(folder: folder).size)
+            }
+            .width(layout.size)
+            TableColumn("") { folder in
+                HStack(spacing: FolderRowText.actionSpacing) {
+                    Spacer(minLength: 0)
+                    if folder.state == .blocked {
+                        // Als Link: eine Taste mit Rahmen zeichnet die Tabelle grau wie eine gesperrte.
+                        Button(loc("settings.folders.unblock")) { model.requestUnblock(folder.id) }
+                            .buttonStyle(.link)
+                            .fixedSize()
+                    }
+                    if folder.state == .offline {
+                        RowButton(title: loc("settings.folders.forget"), symbol: "trash") {
+                            Task { await model.forget(folder.id) }
+                        }
+                    } else {
+                        RowButton(title: loc("settings.folders.reveal"), symbol: "magnifyingglass") {
+                            NSWorkspace.shared.activateFileViewerSelecting([folder.revealURL])
+                        }
+                    }
+                }
+            }
+            .width(layout.actions)
         }
-        return folder.state.label
+        // Ändert sich, was die festen Spalten brauchen, etwa weil ein Ordner blockiert wird,
+        // entsteht die Tabelle neu. Sie übernimmt neue Breiten sonst erst, wenn das Fenster
+        // seine Grösse ändert, und zeigt bis dahin abgeschnittene Zellen.
+        .id([layout.state, layout.size, layout.actions])
+        .overlay {
+            if model.folders.isEmpty {
+                Text(loc("settings.folders.empty")).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

@@ -168,3 +168,33 @@ struct LiveEnvironmentTests {
         #expect(await service.folders().isEmpty)
     }
 }
+
+@Suite struct FolderTableLayoutTests {
+    /// Zustand, Grösse und Aktionen bekommen ihren Inhalt plus Rand, Ordner und Ort den Rest.
+    @Test func fixedColumnsFollowTheirContentAndTheRestIsShared() {
+        let layout = FolderTableLayout(tableWidth: 699, state: 113.2, size: 43, actions: 138)
+        #expect(layout.state == 134 && layout.size == 63 && layout.actions == 158)
+        let shared = 699 - FolderTableLayout.chrome - 134 - 63 - 158
+        #expect(layout.folder == (shared * 0.45).rounded(.down) && layout.location == shared - layout.folder)
+        // Alle Spalten und ihre Abstände zusammen füllen die Tabelle genau.
+        let used = layout.folder + layout.location + layout.state + layout.size + layout.actions
+        #expect(used + FolderTableLayout.chrome == 699)
+    }
+
+    @Test func widerTablesGiveTheRoomToFolderAndLocation() {
+        let narrow = FolderTableLayout(tableWidth: 699, state: 116, size: 43, actions: 94)
+        let wide = FolderTableLayout(tableWidth: 959, state: 116, size: 43, actions: 94)
+        #expect(wide.state == narrow.state && wide.size == narrow.size && wide.actions == narrow.actions)
+        #expect(wide.folder + wide.location == narrow.folder + narrow.location + 260)
+        #expect(wide.folder > narrow.folder && wide.location > narrow.location)
+        #expect(wide.locationCharacterLimit > narrow.locationCharacterLimit)
+        #expect(narrow.locationCharacterLimit == Int((narrow.location - 20) / 7.5))
+    }
+
+    /// Zu schmal für alles: Ordner und Ort behalten ihre Mindestbreite, die Tabelle rollt.
+    @Test func keepsAMinimumWhenTheTableIsTooNarrow() {
+        let layout = FolderTableLayout(tableWidth: 300, state: 120, size: 50, actions: 140)
+        #expect(layout.folder == 100 && layout.location == 100)
+        #expect(layout.locationCharacterLimit == 10)
+    }
+}

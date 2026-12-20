@@ -7,6 +7,15 @@ extension Color {
     static let latch = Color(red: 0xF2 / 255, green: 0xA9 / 255, blue: 0x3B / 255)
 }
 
+/// Breite einzeiliger Texte, für Spalten, die sich nach ihrem Inhalt richten.
+enum TextWidth {
+    /// In der Schrift von Tabellen, Fliesstext und Links.
+    static func body(_ text: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        return (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+}
+
 /// Kopf eines Fensters: Riegel-Symbol, Titel und eine Zeile darunter.
 struct WindowHeader: View {
     let symbol: String

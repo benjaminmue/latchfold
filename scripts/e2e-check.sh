@@ -29,11 +29,14 @@
 # With --snapshots every window is additionally drawn into PNG files under dist/snapshots/,
 # in English and German, without showing anything on screen. For a visual review of the UI.
 #
-# With --with-window the app is additionally started the way a user starts it. The settings
-# window must appear locked. The test hook then enters the app password and walks through all
-# five sections of the real window: every view must lie inside the window and the lists must
-# show their rows. Pictures go to dist/snapshots/window/. This shows one LatchFold window on
-# screen for about ten seconds, then the app is stopped.
+# With --with-window the app is additionally started the way a user starts it, once in English
+# and once in German, with the test folder blocked by five wrong passwords. The settings window
+# must appear locked. The test hook then enters the app password and walks through all five
+# sections of the real window: every view must lie inside the window and the lists must show
+# their rows. The folder list is measured at the default width and at 1200 pt: no cell may be
+# cut off and the columns must fill the table. Finally the hook lifts the block the way the
+# Unblock button does. Pictures go to dist/snapshots/window/<language>/. This shows one
+# LatchFold window on screen for about twenty seconds per language, then the app is stopped.
 #
 # Usage: scripts/e2e-check.sh [--with-extension] [--with-window] [--snapshots]
 set -euo pipefail
@@ -223,16 +226,6 @@ hook list | tee "$WORK/list.txt"
 grep -qF "$FOLDER locked" "$WORK/list.txt" || fail "the folder is not listed as locked"
 
 if [[ $with_window == 1 ]]; then
-    step "started like a user: the settings window opens, the gate unlocks, every section is laid out"
-    : > "$LOG"
-    readonly WINDOW_SHOTS="$WORK/window"
-    mkdir -p "$WINDOW_SHOTS"
-    open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" \
-        --env "LATCHFOLD_E2E_PASSWORD=$LATCHFOLD_E2E_PASSWORD" \
-        --env "LATCHFOLD_E2E_WINDOW_SNAPSHOTS=$WINDOW_SHOTS" -a "$APP"
-    wait_for pgrep -f "$BINARY" || fail "the app did not start"
-    agent_pid="$(pgrep -f "$BINARY" | head -1)"
-    expect_logged "settings"
     cat > "$WORK/windows.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -245,25 +238,49 @@ for window in windows where window[kCGWindowOwnerPID as String] as? Int == pid
 }
 SWIFT
     swiftc -O -o "$WORK/windows" "$WORK/windows.swift"
-    # The window is checked from the inside: the gate comes first, then the hook enters the
-    # app password and measures every section of the real window.
-    expect_logged "window ok gate"
-    window_ids="$("$WORK/windows" "$agent_pid")"
-    echo "windows on screen: $(echo "$window_ids" | grep -c .)"
-    [[ "$(echo "$window_ids" | grep -c .)" == 1 ]] || fail "expected exactly one window"
-    expect_logged "window ok folders"
-    # A picture of the screen itself, if this terminal may record the screen.
-    screencapture -x -o -l "$window_ids" "$WINDOW_SHOTS/screen-folders.png" 2> /dev/null \
-        || echo "note: screen capture is not permitted here, only the app's own pictures exist"
-    expect_logged "window check finished"
-    grep "^window" "$LOG"
-    ! grep -q "^window broken" "$LOG" || fail "a section of the settings window is laid out wrongly"
-    [[ "$(grep -c "^window ok" "$LOG")" == 6 ]] || fail "expected the gate and five sections"
-    grep -q "window check finished gate=unlocked folders=1" "$LOG" || fail "the folder list is not loaded"
     rm -rf dist/snapshots/window
-    mkdir -p dist/snapshots
-    cp -R "$WINDOW_SHOTS" dist/snapshots/window
-    stop_agent
+    mkdir -p dist/snapshots/window
+
+    # Once per language: German texts are longer and wrap or get cut off where English fits.
+    for language in en de; do
+        step "started like a user ($language): gate, every section, wide window, unblock"
+        # Five wrong passwords block the folder: the list then shows "Blocked until ..." and
+        # the Unblock button, the widest row there is.
+        for _ in 1 2 3 4 5; do hook wrong-password "$FOLDER" > "$WORK/blocked.txt"; done
+        grep -q "^blocked(until:" "$WORK/blocked.txt" || fail "five wrong passwords did not block the folder"
+        : > "$LOG"
+        window_shots="$WORK/window-$language"
+        mkdir -p "$window_shots"
+        open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" \
+            --env "LATCHFOLD_E2E_PASSWORD=$LATCHFOLD_E2E_PASSWORD" \
+            --env "LATCHFOLD_E2E_WINDOW_SNAPSHOTS=$window_shots" -a "$APP" --args -AppleLanguages "($language)"
+        wait_for pgrep -f "$BINARY" || fail "the app did not start"
+        agent_pid="$(pgrep -f "$BINARY" | head -1)"
+        expect_logged "settings"
+        # The window is checked from the inside: the gate comes first, then the hook enters the
+        # app password and measures every section of the real window.
+        expect_logged "window ok gate"
+        window_ids="$("$WORK/windows" "$agent_pid")"
+        echo "windows on screen: $(echo "$window_ids" | grep -c .)"
+        [[ "$(echo "$window_ids" | grep -c .)" == 1 ]] || fail "expected exactly one window"
+        expect_logged "window ok folders"
+        # A picture of the screen itself, if this terminal may record the screen.
+        screencapture -x -o -l "$window_ids" "$window_shots/screen-folders.png" 2> /dev/null \
+            || echo "note: screen capture is not permitted here, only the app's own pictures exist"
+        expect_logged "window check finished"
+        grep -E "^(window|table)" "$LOG"
+        ! grep -q "^window broken" "$LOG" || fail "the settings window is laid out wrongly"
+        # The gate, five sections, the wide folder list, the lifted block and the list after it.
+        [[ "$(grep -c "^window ok" "$LOG")" == 9 ]] || fail "expected nine passed window checks"
+        grep -q "^window ok folders-wide .* width=1200" "$LOG" || fail "the window was not measured at 1200 pt"
+        grep -q "^window ok unblock" "$LOG" || fail "the block was not lifted from the settings"
+        grep -q "window check finished gate=unlocked folders=1" "$LOG" || fail "the folder list is not loaded"
+        cp -R "$window_shots" "dist/snapshots/window/$language"
+        stop_agent
+        # Unblocking lifts the block and nothing else: the folder is still locked.
+        hook list | grep -qF "$FOLDER locked" || fail "the folder is not locked after unblocking"
+        [[ ! -e $FOLDER ]] || fail "unblocking opened the folder"
+    done
 fi
 
 step "remove protection"

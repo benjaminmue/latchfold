@@ -80,6 +80,10 @@
             remove.usesRecoveryCode = true
             await capture("panel-remove-protection", FolderPanelView(model: remove) {})
 
+            // Fünf falsche Passwörter: die Liste zeigt den Ordner blockiert, mit "Sperre aufheben".
+            for _ in 0 ..< 5 {
+                _ = try await service.authenticate(folder: locked.id, with: .password(password + " wrong"))
+            }
             let settings = SettingsModel(service: service, biometry: LocalBiometry())
             await settings.load()
             await capture("settings-gate", SettingsView(model: settings))
@@ -90,6 +94,10 @@
             for section in SettingsModel.Section.allCases {
                 settings.section = section
                 await capture("settings-" + section.rawValue, SettingsView(model: settings))
+            }
+            settings.requestUnblock(locked.id)
+            if let request = settings.pendingReauthorization {
+                await capture("settings-unblock-confirm", ReauthorizationSheet(model: settings, request: request))
             }
             return "wrote \(count) snapshots to \(output.path)"
         }
