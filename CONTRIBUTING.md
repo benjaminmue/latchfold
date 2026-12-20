@@ -82,3 +82,7 @@ The banner, the social preview and the feature icons under `docs/assets/` are ge
 ## Code of conduct
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Branch rules
+
+`main` is protected by the ruleset in `.github/rulesets/main.json`: changes arrive by pull request, the checks of `.github/workflows/ci.yml` must pass, and force pushes and deletions are blocked.
