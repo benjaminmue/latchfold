@@ -2,6 +2,7 @@ import Foundation
 import LatchFoldBridge
 import LatchFoldCore
 import LatchFoldEngine
+import os
 
 public enum FolderServiceError: Error, Equatable, Sendable {
     case unknownFolder
@@ -53,6 +54,8 @@ public actor FolderService {
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
     }
+
+    static let log = Logger(subsystem: "ch.bebamu.latchfold", category: "service")
 
     nonisolated let environment: ServiceEnvironment
     var configuration = AppConfiguration()

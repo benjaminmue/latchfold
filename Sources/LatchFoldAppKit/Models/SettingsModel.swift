@@ -69,6 +69,8 @@ public final class SettingsModel: ObservableObject {
     /// Änderung, die erst nach erneuter Anmeldung gilt.
     public enum Reauthorization: Equatable, Sendable {
         case enableDestroy(threshold: Int)
+        /// Die Sperre eines Ordners nach Fehlversuchen aufheben.
+        case unblock(folder: FolderSummary)
     }
 
     public static let defaultDestroyThreshold = 20
@@ -166,6 +168,14 @@ public final class SettingsModel: ObservableObject {
             failure = FailureReason(error)
         }
         await refreshFolders()
+    }
+
+    /// Verlangt die erneute Anmeldung, um die Sperre eines Ordners nach Fehlversuchen
+    /// aufzuheben. Nur für Ordner, die gerade blockiert sind.
+    public func requestUnblock(_ id: UUID) {
+        guard gate == .unlocked, let folder = folders.first(where: { $0.id == id }), folder.state == .blocked
+        else { return }
+        pendingReauthorization = .unblock(folder: folder)
     }
 
     // MARK: - Falsches Passwort
@@ -309,10 +319,22 @@ public final class SettingsModel: ObservableObject {
     }
 
     private func applyPendingReauthorization() async {
-        if case .enableDestroy(let threshold) = pendingReauthorization {
-            await applyDestroyThreshold(threshold)
+        switch pendingReauthorization {
+        case .enableDestroy(let threshold): await applyDestroyThreshold(threshold)
+        case .unblock(let folder): await liftBlock(of: folder.id)
+        case nil: break
         }
         pendingReauthorization = nil
+    }
+
+    /// Nur aus einer bestätigten Anmeldung heraus, und die gibt es nur bei offener Sperre.
+    private func liftBlock(of id: UUID) async {
+        do {
+            try await service.liftBlock(folder: id)
+        } catch {
+            failure = FailureReason(error)
+        }
+        await refreshFolders()
     }
 
     private func applyDestroyThreshold(_ threshold: Int?) async {

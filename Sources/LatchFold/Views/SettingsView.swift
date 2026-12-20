@@ -30,6 +30,18 @@ struct SettingsView: View {
             }
             .navigationTitle(model.section.title)
         }
+        .sheet(item: Binding(
+            get: { model.pendingReauthorization.map(PendingReauthorization.init) },
+            set: { if $0 == nil { model.cancelReauthorization() } }
+        )) { pending in
+            ReauthorizationSheet(model: model, request: pending.request)
+        }
+    }
+
+    /// Macht die offene Anfrage zum Auslöser des Sheets.
+    private struct PendingReauthorization: Identifiable {
+        let request: SettingsModel.Reauthorization
+        var id: String { String(describing: request) }
     }
 
     @ViewBuilder private var detail: some View {
@@ -177,6 +189,10 @@ struct FoldersSection: View {
                     HStack(spacing: 6) {
                         Text(folder.sizeBytes.map(Format.size) ?? "")
                         Spacer(minLength: 0)
+                        if folder.state == .blocked {
+                            Button(loc("settings.folders.unblock")) { model.requestUnblock(folder.id) }
+                                .controlSize(.small)
+                        }
                         if folder.state == .offline {
                             RowButton(title: loc("settings.folders.forget"), symbol: "trash") {
                                 Task { await model.forget(folder.id) }

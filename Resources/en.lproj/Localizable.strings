@@ -167,6 +167,9 @@
 "settings.folders.size" = "Size";
 "settings.folders.reveal" = "Reveal in Finder";
 "settings.folders.forget" = "Forget";
+"settings.folders.unblock" = "Unblock";
+"settings.unblock.confirm.title" = "Lift the block on “%@”?";
+"settings.unblock.confirm.text" = "The folder stays locked. Afterwards it opens with its password again right away, and the count of wrong passwords starts over. Enter the app password to continue.";
 "settings.folders.blockedUntil" = "Blocked until %@";
 "settings.folders.empty" = "No locked folders yet.";
 "settings.folders.footer" = "To lock a folder, right-click it in Finder and choose “Lock with LatchFold…”. Lock now, Change password, New recovery codes and Remove protection are in the same right-click menu of the folder.";

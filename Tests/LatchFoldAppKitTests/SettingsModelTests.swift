@@ -189,6 +189,141 @@ import Testing
         #expect(model.preset == .custom)
     }
 
+    /// Fünf falsche Passwörter: der Ordner ist für eine Stunde blockiert.
+    private func blockFolder(in world: TestWorld) async throws -> FolderSummary {
+        let folder = try await world.lockFolder().summary
+        try await enterWrongPasswords(5, for: folder, in: world)
+        return folder
+    }
+
+    private func enterWrongPasswords(_ count: Int, for folder: FolderSummary, in world: TestWorld) async throws {
+        for _ in 0 ..< count {
+            _ = try await world.service.authenticate(folder: folder.id, with: .password("wrong password 1"))
+        }
+    }
+
+    private func isBlocked(_ folder: FolderSummary, in world: TestWorld) async throws -> Bool {
+        if case .blocked = try await world.service.authenticate(folder: folder.id, with: .password(TestWorld.password)) {
+            return true
+        }
+        return false
+    }
+
+    /// "Sperre aufheben" in der Liste der Ordner: erst nach erneuter Anmeldung, und der Ordner
+    /// bleibt dabei gesperrt.
+    @Test func unblockingAFolderNeedsAFreshLogin() async throws {
+        let world = try TestWorld()
+        let model = try await opened(world)
+        let folder = try await blockFolder(in: world)
+        await model.refreshFolders()
+        let listed = try #require(model.folders.first)
+        #expect(listed.state == .blocked && listed.blockedUntil == TestWorld.start.addingTimeInterval(3600))
+        #expect(listed.failedAttempts == 5)
+
+        model.requestUnblock(folder.id)
+        #expect(model.pendingReauthorization == .unblock(folder: listed))
+
+        // Abgebrochen: nichts ändert sich.
+        model.cancelReauthorization()
+        #expect(model.pendingReauthorization == nil)
+        #expect(try await isBlocked(folder, in: world))
+
+        // Falsches App-Passwort: die Anfrage bleibt offen, der Ordner blockiert.
+        model.requestUnblock(folder.id)
+        await model.confirmReauthorization(password: "wrong password 1")
+        #expect(model.gateFeedback == .wrongPassword(remainingAttempts: 4))
+        #expect(model.pendingReauthorization == .unblock(folder: listed))
+        #expect(try await isBlocked(folder, in: world))
+
+        await model.confirmReauthorization(password: TestWorld.appPassword)
+        #expect(model.pendingReauthorization == nil && model.failure == nil)
+        let lifted = try #require(model.folders.first)
+        // Die Sperre ist weg, der Ordner aber weder geöffnet noch eingehängt.
+        #expect(lifted.state == .locked && lifted.blockedUntil == nil && lifted.failedAttempts == 0)
+        #expect(world.vault.mounted.value.isEmpty && !world.exists(world.home.appendingPathComponent("Tax 2026")))
+        #expect(world.exists(world.package().url))
+        // Der ganze Zählerstand ist zurückgesetzt: wieder fünf Versuche bis zur nächsten Sperre.
+        #expect(try await world.service.authenticate(folder: folder.id, with: .password("wrong password 1"))
+            == .wrongSecret(remainingAttempts: 4))
+        #expect(try await !isBlocked(folder, in: world))
+    }
+
+    @Test func unblockingIsOfferedOnlyForBlockedFoldersBehindTheGate() async throws {
+        let world = try TestWorld()
+        let biometry = FakeBiometry()
+        let model = try await opened(world, biometry: biometry)
+        let plain = try await world.lockFolder("Plain").summary
+        let open = try await world.unlockedFolder("Open")
+        await model.refreshFolders()
+        for id in [plain.id, open.id, UUID()] {
+            model.requestUnblock(id)
+            #expect(model.pendingReauthorization == nil)
+        }
+
+        let blocked = try await blockFolder(in: world)
+        // Die Liste ist noch die alte: ohne den blockierten Zustand gibt es keine Anfrage.
+        model.requestUnblock(blocked.id)
+        #expect(model.pendingReauthorization == nil)
+        await model.refreshFolders()
+
+        // Touch ID bestätigt, wenn sie für die Einstellungen erlaubt ist.
+        await model.setTouchIDForSettings(true)
+        model.requestUnblock(blocked.id)
+        biometry.succeeds.value = false
+        await model.confirmReauthorizationWithTouchID(reason: "confirm")
+        #expect(model.gateFeedback == .touchIDFailed)
+        #expect(try await isBlocked(blocked, in: world))
+        biometry.succeeds.value = true
+        await model.confirmReauthorizationWithTouchID(reason: "confirm")
+        #expect(model.pendingReauthorization == nil)
+        #expect(try await !isBlocked(blocked, in: world))
+
+        // Hinter der geschlossenen Sperre gibt es keine Anfrage.
+        try await enterWrongPasswords(5, for: blocked, in: world)
+        await model.refreshFolders()
+        model.lock()
+        model.requestUnblock(blocked.id)
+        #expect(model.pendingReauthorization == nil)
+    }
+
+    /// Mit eingeschaltetem Vernichten beginnt auch der Gesamtzähler neu. Ohne Zählerstand
+    /// schreibt das Aufheben nichts.
+    @Test func liftingABlockResetsTheWholeCount() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        try await world.service.updateSettings { $0.lockoutPolicy = try! LockoutPolicy.standard.withDestroyThreshold(8) }
+        let folder = try await world.lockFolder().summary
+        let saves = world.store.saveCount.value
+        try await world.service.liftBlock(folder: folder.id)
+        #expect(world.store.saveCount.value == saves)
+
+        try await enterWrongPasswords(5, for: folder, in: world)
+        try await world.service.liftBlock(folder: folder.id)
+        // Ohne das Zurücksetzen wäre der achte Fehlversuch insgesamt das Ende des Ordners.
+        try await enterWrongPasswords(4, for: folder, in: world)
+        #expect(world.exists(world.package().url))
+        #expect(try await world.service.authenticate(folder: folder.id, with: .password(TestWorld.password))
+            != .destroyed)
+        await #expect(throws: FolderServiceError.unknownFolder) {
+            try await world.service.liftBlock(folder: UUID())
+        }
+    }
+
+    /// Gibt es den Ordner beim Bestätigen nicht mehr, wird der Grund gezeigt.
+    @Test func unblockingAVanishedFolderReportsWhy() async throws {
+        let world = try TestWorld()
+        let model = try await opened(world)
+        let folder = try await blockFolder(in: world)
+        await model.refreshFolders()
+        model.requestUnblock(folder.id)
+        // Der Ordner verschwindet aus dem Register, während die Anfrage offen ist.
+        try FileManager.default.removeItem(at: world.package().url)
+        try await world.service.forget(folder: folder.id)
+        await model.confirmReauthorization(password: TestWorld.appPassword)
+        #expect(model.failure == .other("unknownFolder") && model.pendingReauthorization == nil)
+        #expect(model.folders.isEmpty)
+    }
+
     /// Die Felder einer Vorgabe sind bearbeitbar: eine Änderung macht daraus eine eigene Regel
     /// mit genau diesen Werten.
     @Test func editingAPresetTurnsItIntoACustomRule() async throws {

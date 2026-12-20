@@ -109,6 +109,22 @@ extension FolderService {
         }
     }
 
+    /// Hebt die Sperre nach Fehlversuchen auf. Der Ordner bleibt gesperrt: geöffnet wird er
+    /// weiterhin nur mit seinem Passwort, einem Wiederherstellungscode oder Touch ID.
+    ///
+    /// Der Aufrufer hat vorher das App-Passwort oder Touch ID verlangt, das prüfen die
+    /// Einstellungen. Zurückgesetzt wird der ganze Zählerstand, auch der Gesamtzähler für das
+    /// Vernichten: wer die Einstellungen öffnen kann, könnte die Schwelle zum Vernichten dort
+    /// ohnehin ausschalten, ein stehen gelassener Gesamtzähler schützte also nichts. Bliebe
+    /// dagegen die erreichte Stufe stehen, führte der nächste Tippfehler gleich in die längere
+    /// Sperre, obwohl der Besitzer sie eben aufgehoben hat.
+    public func liftBlock(folder id: UUID) throws {
+        let folder = try requireFolder(id)
+        guard folder.lockout != LockoutState() else { return }
+        try updateFolder(id) { $0.lockout = LockoutState() }
+        Self.log.notice("block lifted for folder \(id, privacy: .public) from the settings")
+    }
+
     /// Vernichtet den Ordner und streicht ihn aus dem Register.
     private func destroy(_ folder: RegisteredFolder, _ package: VaultPackage) throws {
         try environment.vault.destroy(package: package)

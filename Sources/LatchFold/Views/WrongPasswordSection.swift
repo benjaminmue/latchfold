@@ -5,7 +5,6 @@ import SwiftUI
 /// Bereich "Falsches Passwort": Stufen der Sperre und das Vernichten nach N Fehlversuchen.
 struct WrongPasswordSection: View {
     @ObservedObject var model: SettingsModel
-    @State private var reauthorizationPassword = ""
 
     var body: some View {
         SectionPage {
@@ -29,10 +28,6 @@ struct WrongPasswordSection: View {
             Divider()
             destroy
         }
-        .sheet(isPresented: Binding(
-            get: { model.pendingReauthorization != nil },
-            set: { if !$0 { cancelReauthorization() } }
-        )) { reauthorization }
     }
 
     /// Die Stufen sind bei jeder Regel bearbeitbar. Wer an einer Vorgabe etwas ändert, hat
@@ -99,39 +94,6 @@ struct WrongPasswordSection: View {
 
     private var threshold: Int {
         model.destroyThreshold ?? SettingsModel.defaultDestroyThreshold
-    }
-
-    /// Erneute Anmeldung, bevor "Ordner vernichten" eingeschaltet wird.
-    private var reauthorization: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 32)).foregroundStyle(.red)
-                .accessibilityHidden(true)
-            Text(loc("settings.destroy.confirm.title")).font(.headline)
-            Text(loc("settings.destroy.confirm.text")).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if model.offersTouchID {
-                Button {
-                    Task { await model.confirmReauthorizationWithTouchID(reason: loc("touchid.reason.confirm")) }
-                } label: {
-                    Label(loc("panel.touchID.continue"), systemImage: "touchid")
-                }
-            }
-            AppPasswordPrompt(model: model, submitLabel: loc("settings.destroy.confirm.enable"),
-                              password: $reauthorizationPassword) {
-                let password = reauthorizationPassword
-                reauthorizationPassword = ""
-                Task { await model.confirmReauthorization(password: password) }
-            }
-            Button(loc("button.cancel"), role: .cancel, action: cancelReauthorization)
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(20)
-        .frame(width: 360)
-    }
-
-    private func cancelReauthorization() {
-        reauthorizationPassword = ""
-        model.cancelReauthorization()
     }
 }
 

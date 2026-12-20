@@ -167,6 +167,9 @@
 "settings.folders.size" = "Grösse";
 "settings.folders.reveal" = "Im Finder zeigen";
 "settings.folders.forget" = "Vergessen";
+"settings.folders.unblock" = "Sperre aufheben";
+"settings.unblock.confirm.title" = "Sperre von «%@» aufheben?";
+"settings.unblock.confirm.text" = "Der Ordner bleibt gesperrt. Danach lässt er sich sofort wieder mit seinem Passwort öffnen, und die Zählung der falschen Passwörter beginnt neu. Gib das App-Passwort ein, um fortzufahren.";
 "settings.folders.blockedUntil" = "Blockiert bis %@";
 "settings.folders.empty" = "Noch keine gesperrten Ordner.";
 "settings.folders.footer" = "Um einen Ordner zu sperren, klicke ihn im Finder mit der rechten Maustaste an und wähle «Mit LatchFold sperren…». Jetzt sperren, Passwort ändern, Neue Wiederherstellungscodes und Schutz entfernen stehen im selben Rechtsklick-Menü des Ordners.";
