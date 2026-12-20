@@ -17,6 +17,9 @@ public final class FolderPanelModel: ObservableObject {
         case working
         /// Nur bei neuen Codes: anzeigen, bis der Benutzer das Aufbewahren bestätigt.
         case recoveryCodes
+        /// Nur beim Entsperren: das Volume im Image wurde von aussen gelöscht oder neu
+        /// formatiert. Geöffnet wird erst, wenn der Benutzer das bestätigt.
+        case replacedVolume
         case finished
         /// Die Schwelle zum Vernichten war erreicht.
         case destroyed
@@ -103,6 +106,16 @@ public final class FolderPanelModel: ObservableObject {
         self.grant = nil
     }
 
+    /// Öffnet den Ordner, obwohl sein Volume ersetzt wurde. Der Benutzer hat die Warnung gelesen.
+    public func openReplacedVolume() async {
+        guard phase == .replacedVolume, let grant, !isBusy else { return }
+        await run {
+            self.openedFolder = try await self.service.open(grant, acceptingReplacedVolume: true)
+            self.phase = .finished
+        }
+        self.grant = nil
+    }
+
     /// Schliesst die Anzeige der neuen Codes, sobald das Aufbewahren bestätigt ist.
     public func confirmRecoveryCodes() {
         guard phase == .recoveryCodes, storedRecoveryCodes else { return }
@@ -138,8 +151,13 @@ public final class FolderPanelModel: ObservableObject {
     private func perform(with grant: Grant) async throws {
         switch purpose {
         case .open:
-            openedFolder = try await service.open(grant)
-            phase = .finished
+            do {
+                openedFolder = try await service.open(grant)
+                phase = .finished
+            } catch VaultError.volumeReplaced {
+                self.grant = grant
+                phase = .replacedVolume
+            }
         case .changePassword:
             self.grant = grant
             phase = .newPassword

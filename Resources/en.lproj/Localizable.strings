@@ -104,11 +104,15 @@
 "panel.destroyed.title" = "“%@” was destroyed.";
 "panel.destroyed.detail" = "Too many wrong passwords. The folder and its contents are deleted, as set under “Wrong password” in the LatchFold settings.";
 "panel.failed.title" = "That did not work.";
+"panel.replaced.text" = "The contents of “%@” were erased from outside LatchFold. The volume inside the locked folder is not the one LatchFold created: it was erased or reformatted, for example with “Erase Disk…” in Finder or with Disk Utility. The files that were locked are gone. Whatever is in it now was put there afterwards.";
+"panel.replaced.open" = "Open anyway";
 
 /* Lock now from Finder */
 "lockNow.inUse.title" = "The folder cannot be locked yet.";
 "lockNow.inUse.text" = "Files in it are still open in: %@. Close them. LatchFold locks the folder as soon as nothing is open.";
 "lockNow.inUse.unknown" = "Something in it is still open. LatchFold locks the folder as soon as nothing is open.";
+"lockNow.replaced.title" = "The folder is locked, but its contents were erased.";
+"lockNow.replaced.text" = "The volume of this folder was erased or reformatted while it was unlocked, for example with “Erase Disk…” in Finder. The files that were locked before are gone. LatchFold warns again the next time you unlock the folder.";
 
 /* Failures */
 "failure.inUse" = "Files in this folder are still open in another app. Close them and try again.";
@@ -116,6 +120,7 @@
 "failure.destinationExists" = "Something with the same name is already in the way at this location.";
 "failure.reservedName" = "The folder contains “%@” at the top level. macOS reserves this name on volumes. Rename or remove it first.";
 "failure.specialFile" = "The folder contains “%@”, which is a pipe, a socket or a device file. Such entries cannot be locked. Remove it first.";
+"failure.volumeReplaced" = "The contents of this folder were erased from outside LatchFold: its volume was erased or reformatted. Unlock the folder once and confirm the warning there, then try again.";
 "failure.verificationFailed" = "The copy did not match the original. Nothing was deleted.";
 "failure.notAFolder" = "This is not an ordinary folder.";
 "failure.offline" = "The folder cannot be reached. Is its drive connected?";

@@ -13,7 +13,7 @@ LatchFold does one thing. It is free, open source and MIT licensed.
 ## Features
 
 - **Finder integration.** Right-click a folder and choose "Lock with LatchFold...". A locked folder appears as one item with a locked-folder icon, an unlocked one carries a green badge. Lock now, Change password, New recovery codes and Remove protection are in the same right-click menu.
-- **Unlock in place.** Opening a locked folder shows a small unlock panel. After Touch ID or the password, it opens as a regular Finder folder, not in a separate window or mounted volume.
+- **Unlock in place.** Opening a locked folder shows a small unlock panel. After Touch ID or the password, its contents appear at the folder's own location, with the same name and path as before.
 - **Touch ID.** Optional, enabled per folder. Backed by the Secure Enclave.
 - **Recovery codes.** Each folder gets 8 one-time recovery codes when it is locked.
 - **Wrong-password policy.** Every failed attempt shows how many tries are left. The lockout is configurable: Standard (5 tries, then 1 hour), Escalating (5 tries, then 1 hour; the next 5, then 2 hours; then every 3, 24 hours) or your own stages. Optionally the folder is destroyed after N total failures. This is irreversible and off by default.
@@ -44,6 +44,7 @@ LatchFold does one thing. It is free, open source and MIT licensed.
 LatchFold is honest about what it cannot do.
 
 - **The attempt counter only applies inside LatchFold.** Someone who copies the encrypted folder can attack it offline, without lockouts and without the destroy option. The strength of your password is what protects you in that case, so use a long, random one from a password manager.
+- **An unlocked folder is a mounted volume, and Finder shows that.** Get Info calls it a removable disk, and Finder offers "Eject" and "Erase Disk…" for it. Hiding these needs administrator rights, which LatchFold never asks for. "Eject" is safe: LatchFold notices it and finishes the lock exactly like "Lock now". "Erase Disk…" deletes the folder's contents for good. LatchFold remembers which volume it created, warns the next time the folder is unlocked, and opens the emptied volume only after you confirm.
 - **An unlocked folder is readable** by anything running under your user account until it locks again.
 - **No password and no recovery codes means no data.** There is no back door and no reset.
 - **Folders inside iCloud Drive, Dropbox, OneDrive or Google Drive.** A sync client may upload files while a folder is unlocked, and a locked folder syncs as an opaque bundle. LatchFold detects these locations and warns before locking.

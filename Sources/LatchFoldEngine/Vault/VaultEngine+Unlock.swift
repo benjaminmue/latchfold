@@ -15,12 +15,17 @@ extension VaultEngine {
 
     /// Entsperrt: blendet das Paket aus und hängt das Image am Ort des Ordners ein.
     ///
-    /// Wirft `DiskImageError.wrongPassphrase`, wenn der Schlüssel nicht zum Image passt.
-    /// Scheitert das Entsperren, ist danach alles wie vorher.
+    /// Wirft `DiskImageError.wrongPassphrase`, wenn der Schlüssel nicht zum Image passt, und
+    /// `VaultError.volumeReplaced`, wenn das Volume im Image von aussen gelöscht oder neu
+    /// formatiert wurde. Scheitert das Entsperren, ist danach alles wie vorher.
     ///
+    /// - Parameter acceptingReplacedVolume: Der Benutzer hat die Warnung zum ersetzten Volume
+    ///   gelesen und will trotzdem öffnen. Das neue Volume gilt von da an als das richtige.
     /// - Returns: Den Ordner, in dem der Inhalt jetzt liegt.
     @discardableResult
-    public func unlock(package: VaultPackage, folderKey: FolderKey) throws -> URL {
+    public func unlock(
+        package: VaultPackage, folderKey: FolderKey, acceptingReplacedVolume: Bool = false
+    ) throws -> URL {
         guard package.isComplete else {
             throw VaultError.notAPackage(package.url.path)
         }
@@ -37,6 +42,7 @@ extension VaultEngine {
         do {
             try images.attach(image: package.image, mountpoint: mountpoint, passphrase: folderKey.hexPassphrase)
             try growIfMostlyFull(package, passphrase: folderKey.hexPassphrase)
+            try confirmVolume(of: package, at: mountpoint, acceptingReplacement: acceptingReplacedVolume)
             try alignVolumeName(at: mountpoint, with: package.displayName)
             try setHidden(true, package.url)
         } catch {
@@ -61,6 +67,27 @@ extension VaultEngine {
         try images.detachDevice(ofImage: package.image)
         try setHidden(false, package.url)
         try removeLeftoverDirectory(package.folder)
+    }
+
+    /// Ob am Ort des Ordners ein anderes Volume hängt als das, das beim Sperren angelegt wurde.
+    /// Nur für eingehängte Ordner, deren Header das Volume kennt.
+    public func hasReplacedVolume(_ package: VaultPackage) -> Bool {
+        guard isMounted(package), let expected = (try? package.readHeader())?.volumeID else { return false }
+        return VolumeRoot.identifier(at: package.folder) != expected
+    }
+
+    /// Vergleicht das Volume an `mountpoint` mit dem im Header vermerkten.
+    ///
+    /// Pakete aus älteren Versionen kennen ihr Volume noch nicht und lernen es hier. Nach einer
+    /// bestätigten Warnung wird das neue Volume vermerkt, damit sie nicht jedes Mal erscheint.
+    func confirmVolume(of package: VaultPackage, at mountpoint: URL, acceptingReplacement: Bool) throws {
+        let expected = try package.readHeader().volumeID
+        let current = VolumeRoot.identifier(at: mountpoint)
+        guard current != expected else { return }
+        if expected != nil, !acceptingReplacement {
+            throw VaultError.volumeReplaced
+        }
+        try package.updateHeader { $0.volumeID = current }
     }
 
     /// Neue Images sind klein, damit ein Ordner mit wenig Inhalt wenig Platz belegt. Ist das

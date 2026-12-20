@@ -18,6 +18,8 @@ extension FailureReason {
             loc("failure.reservedName", name)
         case .specialFile(let relativePath):
             loc("failure.specialFile", relativePath)
+        case .volumeReplaced:
+            loc("failure.volumeReplaced")
         case .verificationFailed:
             loc("failure.verificationFailed")
         case .notAFolder:

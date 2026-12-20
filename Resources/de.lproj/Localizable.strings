@@ -104,11 +104,15 @@
 "panel.destroyed.title" = "«%@» wurde vernichtet.";
 "panel.destroyed.detail" = "Zu viele falsche Passwörter. Der Ordner und sein Inhalt sind gelöscht, wie unter «Falsches Passwort» in den Einstellungen von LatchFold festgelegt.";
 "panel.failed.title" = "Das hat nicht funktioniert.";
+"panel.replaced.text" = "Der Inhalt von «%@» wurde an LatchFold vorbei gelöscht. Das Volume im gesperrten Ordner ist nicht mehr das von LatchFold angelegte: es wurde gelöscht oder neu formatiert, zum Beispiel über das Kontextmenü im Finder oder im Festplattendienstprogramm. Die gesperrten Dateien sind weg. Was jetzt darin liegt, kam erst danach hinein.";
+"panel.replaced.open" = "Trotzdem öffnen";
 
 /* Jetzt sperren aus dem Finder */
 "lockNow.inUse.title" = "Der Ordner kann noch nicht gesperrt werden.";
 "lockNow.inUse.text" = "Dateien daraus sind noch offen in: %@. Schliesse sie. LatchFold sperrt den Ordner, sobald nichts mehr offen ist.";
 "lockNow.inUse.unknown" = "Etwas daraus ist noch offen. LatchFold sperrt den Ordner, sobald nichts mehr offen ist.";
+"lockNow.replaced.title" = "Der Ordner ist gesperrt, aber sein Inhalt wurde gelöscht.";
+"lockNow.replaced.text" = "Das Volume dieses Ordners wurde gelöscht oder neu formatiert, während er entsperrt war, zum Beispiel über das Kontextmenü im Finder. Die zuvor gesperrten Dateien sind weg. LatchFold warnt beim nächsten Entsperren erneut.";
 
 /* Fehler */
 "failure.inUse" = "Dateien aus diesem Ordner sind noch in einer anderen App offen. Schliesse sie und versuche es erneut.";
@@ -116,6 +120,7 @@
 "failure.destinationExists" = "An diesem Ort ist schon etwas mit demselben Namen im Weg.";
 "failure.reservedName" = "Der Ordner enthält auf der obersten Ebene «%@». macOS reserviert diesen Namen auf Volumes. Benenne den Eintrag zuerst um oder entferne ihn.";
 "failure.specialFile" = "Der Ordner enthält «%@». Das ist eine Pipe, ein Socket oder eine Gerätedatei. Solche Einträge lassen sich nicht sperren. Entferne den Eintrag zuerst.";
+"failure.volumeReplaced" = "Der Inhalt dieses Ordners wurde an LatchFold vorbei gelöscht: sein Volume wurde gelöscht oder neu formatiert. Entsperre den Ordner einmal und bestätige dort die Warnung, dann versuche es erneut.";
 "failure.verificationFailed" = "Die Kopie stimmte nicht mit dem Original überein. Es wurde nichts gelöscht.";
 "failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
 "failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";

@@ -20,6 +20,13 @@ final class SystemObservers {
         observe(workspace, NSWorkspace.screensDidSleepNotification, .screenLocked)
         observe(workspace, NSWorkspace.sessionDidResignActiveNotification, .screenLocked)
         observe(workspace, NSWorkspace.willPowerOffNotification, .sessionEnding)
+        // "Auswerfen" im Finder hängt einen entsperrten Ordner an LatchFold vorbei aus.
+        let unmounted = workspace.addObserver(
+            forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main
+        ) { _ in
+            Task { await service.finishExternalUnmounts() }
+        }
+        tokens.append((workspace, unmounted))
         let distributed = DistributedNotificationCenter.default()
         observe(distributed, Notification.Name("com.apple.screenIsLocked"), .screenLocked)
         observeFinder(distributed)

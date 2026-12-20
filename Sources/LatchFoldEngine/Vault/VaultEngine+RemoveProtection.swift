@@ -5,7 +5,9 @@ extension VaultEngine {
     /// Hebt den Schutz auf: der Inhalt zieht als gewöhnlicher Ordner zurück, das Paket verschwindet.
     ///
     /// Der Ordner muss gesperrt sein. Die Kopie wird gegen das Image geprüft, bevor das Paket
-    /// gelöscht wird.
+    /// gelöscht wird. Wurde das Volume im Image von aussen ersetzt, wirft der Vorgang
+    /// `VaultError.volumeReplaced` und lässt das Paket stehen: erst nach einem Entsperren mit
+    /// bestätigter Warnung geht es weiter.
     ///
     /// - Returns: Den wiederhergestellten Ordner.
     @discardableResult
@@ -47,6 +49,7 @@ extension VaultEngine {
 
         try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: true)
         try images.attach(image: package.image, mountpoint: mountpoint, passphrase: folderKey.hexPassphrase)
+        try confirmVolume(of: package, at: mountpoint, acceptingReplacement: false)
         try progress(.imageAttached)
 
         // Wie gross der Inhalt ist, zeigt sich erst im eingehängten Image.

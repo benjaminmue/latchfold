@@ -144,6 +144,29 @@ import Testing
         #expect(panel.password.isEmpty && panel.closesWhenFinished && !panel.isBusy)
     }
 
+    /// Ein von aussen gelöschtes Volume: erst die Warnung, geöffnet wird nur auf Wunsch.
+    @Test func replacedVolumeIsShownBeforeAnythingOpens() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try await world.lockFolder().summary
+        world.vault.replacedVolumes.value = [folder.path]
+        let panel = await panel(.open, world, folder: folder)
+        await panel.openReplacedVolume()
+        #expect(panel.phase == .authentication)
+
+        panel.password = TestWorld.password
+        await panel.submit()
+        #expect(panel.phase == .replacedVolume && panel.openedFolder == nil && !panel.isBusy)
+        #expect(await world.service.folders().first?.state == .locked)
+
+        await panel.openReplacedVolume()
+        #expect(panel.phase == .finished && panel.openedFolder?.path == folder.path)
+        #expect(await world.service.folders().first?.state == .unlocked)
+        // Der Beleg ist verbraucht: ein zweiter Aufruf tut nichts mehr.
+        await panel.openReplacedVolume()
+        #expect(panel.phase == .finished)
+    }
+
     @Test func wrongPasswordsShowTheRemainingAttemptsThenTheBlock() async throws {
         let world = try TestWorld()
         try await world.setUp()

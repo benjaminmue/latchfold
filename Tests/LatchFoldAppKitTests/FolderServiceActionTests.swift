@@ -94,6 +94,51 @@ import Testing
         #expect(world.vault.attachedOnly.value.isEmpty)
     }
 
+    /// "Auswerfen" im Finder hängt den Ordner an LatchFold vorbei aus. Danach ist alles wie
+    /// nach "Jetzt sperren".
+    @Test func externalEjectFinishesTheLock() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try await world.unlockedFolder()
+        let other = try await world.unlockedFolder("Other")
+        await world.service.finishExternalUnmounts()
+        #expect(world.vault.relockCount.value == 0)
+
+        try world.vault.unmountExternally(world.package(), keepingDevice: true)
+        await world.service.finishExternalUnmounts()
+        #expect(world.vault.relockCount.value == 1 && world.vault.attachedOnly.value.isEmpty)
+        #expect(world.lastBroadcast == [other.path])
+        #expect(await world.service.autoLockStates[folder.id] == nil)
+        #expect(await world.service.configuration.registry.folder(withID: folder.id)?.state == .locked)
+        #expect(await world.service.configuration.registry.folder(withID: other.id)?.state == .unlocked)
+
+        // Auch ohne Meldung des Systems: die regelmässige Prüfung bemerkt es.
+        try world.vault.unmountExternally(world.package("Other"), keepingDevice: false)
+        await world.service.runDueChecks()
+        #expect(world.lastBroadcast == [])
+        #expect(await world.service.configuration.registry.folder(withID: other.id)?.state == .locked)
+    }
+
+    /// Ein von aussen gelöschtes Volume öffnet erst nach bestätigter Warnung.
+    @Test func replacedVolumeNeedsConfirmation() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try await world.lockFolder().summary
+        world.vault.replacedVolumes.value = [folder.path]
+        let grant = try await world.grant(for: folder.id)
+        await #expect(throws: VaultError.volumeReplaced) { try await world.service.open(grant) }
+        #expect(await world.service.folders().first?.state == .locked)
+        #expect(await world.service.autoLockStates[folder.id] == nil)
+
+        #expect(try await world.service.open(grant, acceptingReplacedVolume: true).path == folder.path)
+        #expect(await world.service.folders().first?.state == .unlocked)
+
+        // Wird das Volume gelöscht, während der Ordner offen ist, sagt es "Jetzt sperren".
+        world.vault.replacedVolumes.value = [folder.path]
+        #expect(try await world.service.lockNow(folder: folder.id) == .lockedWithReplacedVolume)
+        #expect(await world.service.folders().first?.state == .locked)
+    }
+
     @Test func changePasswordReplacesTheOldOne() async throws {
         let world = try TestWorld()
         try await world.setUp()

@@ -24,7 +24,8 @@ extension VaultHeader {
             kdf: parameters,
             keyCheck: folderKey.checkValue,
             slots: [],
-            touchID: nil
+            touchID: nil,
+            volumeID: nil
         )
         try header.replacePassword(password, folderKey: folderKey, kdf: kdf, using: &generator)
         let codes = try header.regenerateRecoveryCodes(

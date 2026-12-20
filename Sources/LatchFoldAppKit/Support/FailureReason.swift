@@ -17,6 +17,8 @@ public enum FailureReason: Equatable, Sendable {
     case notAFolder
     case passwordTooShort(minimum: Int)
     case passwordMismatch
+    /// Das Volume im Image wurde von aussen gelöscht oder neu formatiert.
+    case volumeReplaced
     /// Das Paket ist nicht erreichbar.
     case offline
     case other(String)
@@ -33,6 +35,8 @@ public enum FailureReason: Equatable, Sendable {
             self = .reservedName(name)
         case VaultError.specialFile(let relativePath):
             self = .specialFile(relativePath: relativePath)
+        case VaultError.volumeReplaced:
+            self = .volumeReplaced
         case VaultError.verificationFailed:
             self = .verificationFailed
         case VaultError.notAFolder:

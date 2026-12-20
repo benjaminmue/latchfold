@@ -130,7 +130,12 @@ final class AppController {
     /// noch etwas offen hält. Erzwungen wird nichts.
     private func lockNow(_ folderID: UUID) async {
         do {
-            if case .inUse(let processNames) = try await service.lockNow(folder: folderID) {
+            switch try await service.lockNow(folder: folderID) {
+            case .locked:
+                break
+            case .lockedWithReplacedVolume:
+                showAlert(title: loc("lockNow.replaced.title"), text: loc("lockNow.replaced.text"))
+            case .inUse(let processNames):
                 showAlert(
                     title: loc("lockNow.inUse.title"),
                     text: processNames.isEmpty

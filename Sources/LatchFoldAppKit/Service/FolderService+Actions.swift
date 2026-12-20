@@ -4,19 +4,28 @@ import LatchFoldEngine
 
 public enum LockNowResult: Equatable, Sendable {
     case locked
+    /// Gesperrt, aber das Volume war nicht mehr das beim Sperren angelegte: jemand hat es
+    /// gelöscht oder neu formatiert. Was ursprünglich gesperrt war, ist nicht mehr darin.
+    case lockedWithReplacedVolume
     /// Programme halten noch etwas offen. Nichts wird erzwungen, LatchFold versucht es weiter.
     case inUse(processNames: [String])
 }
 
 extension FolderService {
     /// Entsperrt den Ordner und gibt den Ort zurück, an dem sein Inhalt jetzt liegt.
-    public func open(_ grant: Grant) throws -> URL {
+    ///
+    /// Wirft `VaultError.volumeReplaced`, wenn das Volume im Image von aussen gelöscht oder neu
+    /// formatiert wurde. Mit `acceptingReplacedVolume` öffnet der Ordner trotzdem: dafür muss
+    /// der Benutzer die Warnung bestätigt haben.
+    public func open(_ grant: Grant, acceptingReplacedVolume: Bool = false) throws -> URL {
         let folder = try requireFolder(grant.folderID)
         let package = try requirePackage(folder)
         if environment.vault.isMounted(package) {
             return package.folder
         }
-        let mountpoint = try environment.vault.unlock(package: package, folderKey: grant.folderKey)
+        let mountpoint = try environment.vault.unlock(
+            package: package, folderKey: grant.folderKey, acceptingReplacedVolume: acceptingReplacedVolume
+        )
         beginTracking(folder.id, mountpoint: folder.path, assumeVisible: true)
         try updateFolder(folder.id) { $0.state = .unlocked }
         publishState()
@@ -29,9 +38,11 @@ extension FolderService {
         guard autoLockStates[id] != nil else {
             throw FolderServiceError.notUnlocked
         }
+        // Vor dem Aushängen: danach lässt sich das Volume nicht mehr ansehen.
+        let replaced = environment.vault.hasReplacedVolume(package(of: folder))
         send(.manualLock, to: id)
         if autoLockStates[id] == nil {
-            return .locked
+            return replaced ? .lockedWithReplacedVolume : .locked
         }
         let report = environment.scanOpenFiles(URL(fileURLWithPath: folder.path))
         return .inUse(processNames: report.processNames)

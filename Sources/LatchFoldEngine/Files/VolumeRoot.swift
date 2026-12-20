@@ -35,6 +35,13 @@ enum VolumeRoot {
         iconFileName, eventLogDirectoryName, ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
     ]
 
+    /// Kennung des Volumes, das an diesem Ordner hängt. Sie entsteht beim Formatieren und
+    /// bleibt über Aushängen, Umbenennen und Vergrössern gleich.
+    static func identifier(at root: URL) -> String? {
+        // Eine frische URL: sie merkt sich sonst Werte eines früheren Volumes am selben Ort.
+        try? URL(fileURLWithPath: root.path).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+    }
+
     /// Ordner, in dem der Dienst fseventsd sein Protokoll der Änderungen führt.
     static let eventLogDirectoryName = ".fseventsd"
     /// Liegt diese Datei im Ordner, führt fseventsd auf dem Volume kein Protokoll.

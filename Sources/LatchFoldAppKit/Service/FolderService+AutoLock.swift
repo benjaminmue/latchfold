@@ -56,6 +56,7 @@ extension FolderService {
     /// Führt fällige Prüfungen aus: offene Dateien suchen, dann die Frist auswerten. Die App
     /// ruft das alle paar Sekunden auf.
     public func runDueChecks() {
+        finishExternalUnmounts()
         let now = environment.now()
         for id in dueChecks.filter({ $0.value <= now }).keys {
             dueChecks[id] = nil
@@ -63,6 +64,19 @@ extension FolderService {
             let report = environment.scanOpenFiles(URL(fileURLWithPath: folder.path))
             send(.openFilesChecked(hasOpenFiles: report.hasOpenFiles), to: id)
             send(.timerTick, to: id)
+        }
+    }
+
+    /// Schliesst die Sperre ab, wenn ein entsperrter Ordner von aussen ausgehängt wurde, etwa
+    /// mit "Auswerfen" im Finder. Danach ist alles wie nach "Jetzt sperren": das Gerät des
+    /// Images abgehängt, der leere Ordner entfernt, das Paket wieder sichtbar.
+    ///
+    /// Die App ruft das auf, sobald das System ein ausgehängtes Volume meldet, und zur
+    /// Sicherheit mit jeder fälligen Prüfung.
+    public func finishExternalUnmounts() {
+        for folder in configuration.registry.folders
+        where autoLockStates[folder.id] != nil && !environment.vault.isMounted(package(of: folder)) {
+            send(.manualLock, to: folder.id)
         }
     }
 

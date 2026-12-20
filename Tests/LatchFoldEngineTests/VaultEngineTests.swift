@@ -41,7 +41,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
             #expect(try visibleNames(in: package.url) == ["data.sparsebundle", "header.json"])
             try #expect(visibleNames(in: sandbox.journalDirectory).isEmpty)
-            #expect(try package.readHeader() == vault.header)
+            #expect(try package.readHeader().forgettingVolume == vault.header)
             #expect(try !containsPlaintext(Sandbox.marker, below: package.url))
             #expect(try package.url.resourceValues(forKeys: [.hasHiddenExtensionKey]).hasHiddenExtension == true)
             #expect(!engine.isUnlocked(package))
@@ -251,6 +251,74 @@ private func visibleNames(in directory: URL) throws -> [String] {
             try engine.destroy(package: package)
             #expect(!kind.tool.isAttached(image: package.url.appendingPathComponent("data.sparsebundle")))
             #expect(!exists(package.url))
+        }
+    }
+
+    /// "Volume löschen" im Finder oder im Festplattendienstprogramm: das System formatiert neu
+    /// und hängt das leere Volume unter /Volumes ein. Sperren räumt das ab, und das nächste
+    /// Entsperren öffnet nicht stillschweigend ein leeres Volume.
+    @Test(arguments: ToolKind.allCases)
+    func erasedVolumeIsNotOpenedSilently(kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine(images: kind.tool)
+            let folder = try sandbox.makeFolder()
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            let created = try #require(try package.readHeader().volumeID)
+            var expected = vault.header
+            expected.volumeID = created
+            #expect(try package.readHeader() == expected)
+
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(VolumeRoot.identifier(at: folder) == created && !engine.hasReplacedVolume(package))
+            let erased = "Erased-" + sandbox.root.lastPathComponent.suffix(8)
+            let erase = Command(executable: "/usr/sbin/diskutil", arguments: ["eraseVolume", "APFS", erased, folder.path])
+            #expect(try ProcessCommandRunner().run(erase).exitCode == 0)
+            #expect(!engine.isMounted(package) && engine.isUnlocked(package))
+            try engine.relock(package: package)
+            #expect(!engine.isUnlocked(package) && !exists(folder) && !exists(URL(fileURLWithPath: "/Volumes/" + erased)))
+
+            // Entsperren und Schutz aufheben verweigern, und danach ist alles wie vorher.
+            #expect(throws: VaultError.volumeReplaced) { try engine.unlock(package: package, folderKey: vault.folderKey) }
+            #expect(throws: VaultError.volumeReplaced) {
+                try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            }
+            #expect(!engine.isUnlocked(package) && !exists(folder) && package.isComplete)
+            #expect(try !isHidden(package.url))
+            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            #expect(try package.readHeader().volumeID == created)
+
+            // Mit bestätigter Warnung öffnet das leere Volume und gilt von da an als das richtige.
+            try engine.unlock(package: package, folderKey: vault.folderKey, acceptingReplacedVolume: true)
+            let replacement = try #require(VolumeRoot.identifier(at: folder))
+            #expect(replacement != created)
+            #expect(try package.readHeader().volumeID == replacement)
+            #expect(try contents(of: folder).entries.isEmpty)
+
+            // Ein Löschen an Ort und Stelle zeigt sich schon, solange der Ordner eingehängt ist.
+            try package.updateHeader { $0.volumeID = created }
+            #expect(engine.hasReplacedVolume(package))
+            try engine.relock(package: package)
+            #expect(!engine.hasReplacedVolume(package))
+            try package.updateHeader { $0.volumeID = replacement }
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            try engine.relock(package: package)
+        }
+    }
+
+    /// Pakete aus älteren Versionen kennen ihr Volume nicht. Sie lernen es beim Entsperren.
+    @Test func packageWithoutVolumeIDLearnsItOnUnlock() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let vault = try TestVault.shared.get()
+            let package = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
+            try package.writeHeader(vault.header)
+            #expect(try package.readHeader().volumeID == nil)
+            let folder = try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(!engine.hasReplacedVolume(package))
+            #expect(try package.readHeader().volumeID == VolumeRoot.identifier(at: folder))
+            #expect(VolumeRoot.identifier(at: folder) != nil && VolumeRoot.identifier(at: sandbox.url("missing")) == nil)
+            try engine.relock(package: package)
         }
     }
 
@@ -597,7 +665,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             } else {
                 let package = VaultPackage(protecting: folder)
                 #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
-                #expect(try package.readHeader() == vault.header)
+                #expect(try package.readHeader().forgettingVolume == vault.header)
                 try afterRestart.unlock(package: package, folderKey: vault.folderKey)
                 #expect(try contents(of: folder) == original)
                 try afterRestart.relock(package: package)

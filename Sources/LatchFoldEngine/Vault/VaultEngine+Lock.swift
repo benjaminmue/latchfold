@@ -81,6 +81,9 @@ extension VaultEngine {
 
         try images.attach(image: staged.image, mountpoint: mountpoint, passphrase: passphrase)
         VolumeRoot.disableEventLog(at: mountpoint)
+        // Der Header merkt sich das Volume, damit ein späteres Löschen von aussen auffällt.
+        var header = header
+        header.volumeID = VolumeRoot.identifier(at: mountpoint)
         try progress(.imageAttached)
 
         try copyContents(of: entry.sourceURL, to: mountpoint)

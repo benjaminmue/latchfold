@@ -41,6 +41,8 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
     let lockError = Shared<(any Error)?>(nil)
     let recoveryReports = Shared<[RecoveryReport]>([])
     let relockCount = Shared(0)
+    /// Ordner, deren Volume von aussen gelöscht oder neu formatiert wurde.
+    let replacedVolumes = Shared<Set<String>>([])
 
     private func content(of package: VaultPackage) -> URL {
         package.url.appendingPathComponent("data.sparsebundle/content", isDirectory: true)
@@ -60,9 +62,13 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
         return package
     }
 
-    func unlock(package: VaultPackage, folderKey: FolderKey) throws -> URL {
+    func unlock(package: VaultPackage, folderKey: FolderKey, acceptingReplacedVolume: Bool) throws -> URL {
         try package.readHeader().requireOwnKey(folderKey)
         if mounted.value.contains(package.folder.path) { throw VaultError.alreadyUnlocked }
+        if replacedVolumes.value.contains(package.folder.path) {
+            guard acceptingReplacedVolume else { throw VaultError.volumeReplaced }
+            replacedVolumes.update { $0.remove(package.folder.path) }
+        }
         attachedOnly.update { $0.remove(package.folder.path) }
         try FileManager.default.moveItem(at: content(of: package), to: package.folder)
         mounted.update { $0.insert(package.folder.path) }
@@ -111,6 +117,10 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
 
     func isMounted(_ package: VaultPackage) -> Bool {
         mounted.value.contains(package.folder.path)
+    }
+
+    func hasReplacedVolume(_ package: VaultPackage) -> Bool {
+        isMounted(package) && replacedVolumes.value.contains(package.folder.path)
     }
 
     func recoverPendingOperations() throws -> [RecoveryReport] {

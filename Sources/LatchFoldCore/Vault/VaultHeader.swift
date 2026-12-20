@@ -38,6 +38,9 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     /// Touch-ID-Slot: der Ordnerschlüssel, gewickelt an einen Schlüssel der Secure Enclave.
     /// Auf einem anderen Mac nutzlos, dort bleiben Passwort und Wiederherstellungscodes.
     public internal(set) var touchID: HardwareWrappedKey?
+    /// Kennung des Volumes im Image, gesetzt beim Sperren. Weicht sie später ab, wurde das
+    /// Volume gelöscht oder neu formatiert. Fehlt in Paketen aus älteren Versionen.
+    public var volumeID: String?
 
     public var recoverySlots: [KeySlot] {
         slots.filter { $0.kind == .recovery }

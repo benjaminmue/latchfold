@@ -65,6 +65,12 @@ struct Sandbox {
             let mountpoint = String(line[line.index(start.lowerBound, offsetBy: 4) ..< end.lowerBound])
             _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", mountpoint, "-force"]))
         }
+        // Ein gelöschtes Volume hängt das System unter /Volumes neu ein. Gefunden wird es über
+        // sein Image, das in diesem Ordner liegt.
+        let listing = (try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["info", "-plist"])))?.output ?? ""
+        for image in AttachedImages(listing: listing).images where image.path.contains(root.lastPathComponent) {
+            _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", image.device, "-force"]))
+        }
         // Tests legen unlesbare Ordner an. Ohne Rechte liessen sie sich nicht löschen.
         _ = try? runner.run(Command(executable: "/bin/chmod", arguments: ["-R", "u+rwX", root.path]))
         try? FileManager.default.removeItem(at: root)
@@ -124,6 +130,15 @@ enum TestVault {
 
     /// Einmal abgeleitet und von allen Tests benutzt, die nur irgendeinen gültigen Header brauchen.
     static let shared = Result { try make() }
+}
+
+extension VaultHeader {
+    /// Der Header, wie er vor dem Sperren war: ohne die Kennung des Volumes.
+    var forgettingVolume: VaultHeader {
+        var copy = self
+        copy.volumeID = nil
+        return copy
+    }
 }
 
 struct Interrupted: Error, Equatable {

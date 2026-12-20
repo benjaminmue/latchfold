@@ -65,6 +65,14 @@ struct FolderPanelView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.storedRecoveryCodes)
             })
+        case .replacedVolume:
+            NoticeBox(kind: .warning, text: loc("panel.replaced.text", name))
+            ButtonRow(leading: { cancelButton }, trailing: {
+                Button(loc("panel.replaced.open")) {
+                    Task { await model.openReplacedVolume() }
+                }
+                .disabled(model.isBusy)
+            })
         case .finished:
             OutcomeView(symbol: "checkmark.circle.fill", tint: .green, title: finishedTitle, detail: finishedDetail)
             doneButton

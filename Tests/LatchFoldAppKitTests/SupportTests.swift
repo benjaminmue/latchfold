@@ -16,6 +16,7 @@ import Testing
         #expect(FailureReason(VaultError.mountpointOccupied("/a")) == .destinationExists)
         #expect(FailureReason(VaultError.reservedName(".Trashes")) == .reservedName(".Trashes"))
         #expect(FailureReason(VaultError.specialFile(relativePath: "sub/pipe")) == .specialFile(relativePath: "sub/pipe"))
+        #expect(FailureReason(VaultError.volumeReplaced) == .volumeReplaced)
         #expect(FailureReason(VaultError.verificationFailed(relativePath: "a.txt")) == .verificationFailed)
         #expect(FailureReason(VaultError.notAFolder("/a")) == .notAFolder)
         #expect(FailureReason(PasswordPolicyError.tooShort(minimum: 12)) == .passwordTooShort(minimum: 12))

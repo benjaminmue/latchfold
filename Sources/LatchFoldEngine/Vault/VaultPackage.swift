@@ -18,6 +18,9 @@ public enum VaultError: Error, Equatable, Sendable {
     /// Im Ordner liegt etwas, das sich nicht kopieren lässt: eine FIFO, ein Socket oder eine
     /// Gerätedatei. Genannt wird der erste solche Eintrag, relativ zum Ordner.
     case specialFile(relativePath: String)
+    /// Das Volume im Image ist nicht mehr das, das beim Sperren angelegt wurde: es wurde
+    /// gelöscht oder neu formatiert. Was gesperrt war, ist nicht mehr darin.
+    case volumeReplaced
     /// Am Ort des Ordners liegt etwas, das nicht LatchFold gehört.
     case mountpointOccupied(String)
     /// Ein Journal verweist auf Pfade, die nicht zu einem Vorgang von LatchFold passen.

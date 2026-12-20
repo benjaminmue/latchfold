@@ -9,8 +9,9 @@
 #   2. wrong password is counted, right password unlocks, the files are back and identical,
 #   3. the running app receives latchfold:// URLs: hostile ones are rejected and change
 #      nothing, "lock-now" for the unlocked folder locks it,
-#   4. remove protection, the plain folder is back and identical,
-#   5. nothing stays mounted, the temporary folder is removed.
+#   4. an eject from outside, as Finder > Eject does it, ends in a clean lock,
+#   5. remove protection, the plain folder is back and identical,
+#   6. nothing stays mounted, the temporary folder is removed.
 #
 # Everything lives in a fresh temporary folder: the test folder and the app's storage
 # (LATCHFOLD_E2E_STORAGE). The real settings in ~/Library/Application Support/LatchFold are
@@ -176,9 +177,25 @@ if [[ $with_extension == 1 ]]; then
     extension_registered=0
 fi
 
-kill "$agent_pid"
-wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
-agent_pid=""
+stop_agent() {
+    kill "$agent_pid"
+    wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
+    agent_pid=""
+}
+stop_agent
+
+step "running app: an eject from outside (Finder > Eject) ends in a clean lock"
+hook unlock "$FOLDER" > /dev/null
+[[ "$(stat -f %Sf "$PACKAGE")" == *hidden* ]] || fail "the package of an unlocked folder is not hidden"
+open -g -n --env "LATCHFOLD_E2E_STORAGE=$LATCHFOLD_E2E_STORAGE" --env "LATCHFOLD_E2E_LOG=$LOG" -a "$APP" \
+    "latchfold://lock?path=/"
+wait_for pgrep -f "$BINARY" || fail "the app did not start"
+agent_pid="$(pgrep -f "$BINARY" | head -1)"
+diskutil eject "$FOLDER" > /dev/null
+wait_for test ! -e "$FOLDER" || fail "the empty folder was left behind after the eject"
+wait_for bash -c '[[ "$(stat -f %Sf "$1")" != *hidden* ]]' _ "$PACKAGE" || fail "the package stayed hidden after the eject"
+! hdiutil info | grep -qF "$WORK_NAME" || fail "the image is still attached after the eject"
+stop_agent
 
 step "state after the app has quit"
 hook list | tee "$WORK/list.txt"
@@ -225,9 +242,7 @@ SWIFT
     rm -rf dist/snapshots/window
     mkdir -p dist/snapshots
     cp -R "$WINDOW_SHOTS" dist/snapshots/window
-    kill "$agent_pid"
-    wait_for bash -c "! kill -0 $agent_pid" || fail "the app did not stop"
-    agent_pid=""
+    stop_agent
 fi
 
 step "remove protection"
