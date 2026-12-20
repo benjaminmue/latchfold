@@ -34,11 +34,18 @@ step() {
 [[ -d dist/LatchFold.app ]] || { echo "error: run scripts/build-app.sh first" >&2; exit 1; }
 scripts/install-local.sh
 
-mkdir -p "$TEST_FOLDER/sub"
-[[ -f "$TEST_FOLDER/a.txt" ]] || echo "LatchFold owner test" > "$TEST_FOLDER/a.txt"
-[[ -f "$TEST_FOLDER/sub/b.txt" ]] || echo "second file" > "$TEST_FOLDER/sub/b.txt"
-echo
-echo "Test folder: $TEST_FOLDER"
+# Den Testordner nur anlegen, wenn es weder ihn noch sein gesperrtes Paket gibt.
+# Sonst stünde ein leerer Ordner gleichen Namens dem Entsperren im Weg.
+if [[ -e "$TEST_FOLDER.latchfold" ]]; then
+    echo
+    echo "Test folder is locked: $TEST_FOLDER.latchfold (kept as it is)"
+else
+    mkdir -p "$TEST_FOLDER/sub"
+    [[ -f "$TEST_FOLDER/a.txt" ]] || echo "LatchFold owner test" > "$TEST_FOLDER/a.txt"
+    [[ -f "$TEST_FOLDER/sub/b.txt" ]] || echo "second file" > "$TEST_FOLDER/sub/b.txt"
+    echo
+    echo "Test folder: $TEST_FOLDER"
+fi
 
 step "1. First run" \
     "Open LatchFold from ~/Applications (Finder > Go > Home > Applications)." \
