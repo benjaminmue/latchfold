@@ -382,15 +382,22 @@ struct UpdatesSection: View {
 
     var body: some View {
         SectionPage {
-            Toggle(loc("settings.updates.daily"), isOn: Binding(
-                get: { model.settings.checkForUpdatesDaily },
-                set: { enabled in Task { await model.setCheckForUpdatesDaily(enabled) } }
+            Toggle(loc("settings.updates.automatic"), isOn: Binding(
+                get: { model.settings.checkForUpdatesAutomatically },
+                set: { enabled in Task { await model.setCheckForUpdatesAutomatically(enabled) } }
             ))
-            Button(loc("settings.updates.checkNow")) {}.disabled(true)
-            Text(loc("settings.updates.note")).font(.callout).foregroundStyle(.secondary)
+            Button(loc("settings.updates.checkNow")) { model.checkForUpdatesNow() }
+                .disabled(!model.updateStatus.canCheck)
+            Text(statusText).font(.callout).foregroundStyle(.secondary)
             Text(loc("settings.updates.version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
                 .font(.callout).foregroundStyle(.secondary)
         }
+    }
+
+    private var statusText: String {
+        guard model.updateStatus.isConfigured else { return loc("settings.updates.unavailable") }
+        guard let lastCheck = model.updateStatus.lastCheck else { return loc("settings.updates.neverChecked") }
+        return loc("settings.updates.lastCheck", lastCheck.formatted(date: .abbreviated, time: .shortened))
     }
 }
 

@@ -14,8 +14,11 @@ let package = Package(
         .executable(name: "LatchFoldFinder", targets: ["LatchFoldFinder"]),
     ],
     dependencies: [
-        // Einzige Abhängigkeit. Fest auf eine Version gesetzt, bringt libsodium statisch mit.
+        // Fest auf eine Version gesetzt, bringt libsodium statisch mit.
         .package(url: "https://github.com/jedisct1/swift-sodium", exact: "0.12.0"),
+        // Updates der App. Nur das Programm der App hängt daran, keine der Bibliotheken.
+        // Das Framework legt `scripts/build-app.sh` ins Bundle.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
     ],
     targets: [
         // Reine Logik ohne UI, ohne Disk-Images und ohne Hardware.
@@ -55,9 +58,16 @@ let package = Package(
         // Die App: Einstieg, Fenster und Systemanbindung. Dünn, ohne eigene Logik.
         .executableTarget(
             name: "LatchFold",
-            dependencies: ["LatchFoldAppKit", "LatchFoldBridge", "LatchFoldCore", "LatchFoldCrypto", "LatchFoldEngine"],
+            dependencies: [
+                "LatchFoldAppKit", "LatchFoldBridge", "LatchFoldCore", "LatchFoldCrypto", "LatchFoldEngine",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             path: "Sources/LatchFold",
-            linkerSettings: [.linkedFramework("FinderSync")]
+            linkerSettings: [
+                .linkedFramework("FinderSync"),
+                // Sparkle.framework liegt im Bundle unter Contents/Frameworks.
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+            ]
         ),
         // Die Finder-Erweiterung. Ihr Einstieg ist `NSExtensionMain` aus Foundation, ein
         // eigenes `main` gibt es nicht. `scripts/build-app.sh` legt das Programm ins `.appex`.

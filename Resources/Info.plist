@@ -21,6 +21,16 @@
     <key>NSSupportsAutomaticTermination</key><false/>
     <key>NSSupportsSuddenTermination</key><false/>
     <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Benjamin Müller. MIT License.</string>
+    <key>SUFeedURL</key><string>https://github.com/benjaminmue/latchfold/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>SPARKLE_PUBLIC_KEY</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>604800</integer>
+    <key>SUEnableSystemProfiling</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SURequireFeedBundleIdentifier</key><true/>
+    <key>SUAllowsPackageUpdates</key><false/>
+    <key>SUEnableJavaScript</key><false/>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

@@ -215,7 +215,9 @@
 "settings.security.changePassword.title" = "App-Passwort ändern";
 "settings.security.currentPassword" = "Aktuelles App-Passwort";
 
-"settings.updates.daily" = "Täglich automatisch nach Updates suchen";
+"settings.updates.automatic" = "Wöchentlich automatisch nach Updates suchen";
 "settings.updates.checkNow" = "Jetzt suchen";
-"settings.updates.note" = "Updates kommen in einer späteren Version.";
+"settings.updates.lastCheck" = "Zuletzt gesucht: %@";
+"settings.updates.neverChecked" = "Noch nie gesucht.";
+"settings.updates.unavailable" = "Dieser Build hat keinen Update-Feed und aktualisiert sich nicht selbst.";
 "settings.updates.version" = "Installierte Version: %@";

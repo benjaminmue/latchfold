@@ -84,7 +84,7 @@
             for _ in 0 ..< 5 {
                 _ = try await service.authenticate(folder: locked.id, with: .password(password + " wrong"))
             }
-            let settings = SettingsModel(service: service, biometry: LocalBiometry())
+            let settings = SettingsModel(service: service, biometry: LocalBiometry(), updates: SparkleUpdater())
             await settings.load()
             await capture("settings-gate", SettingsView(model: settings))
             settings.gatePassword = password

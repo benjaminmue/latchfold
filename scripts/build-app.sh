@@ -5,16 +5,30 @@
 #   1. scripts/check-coverage.sh: all tests plus the coverage gate. A failure stops the build.
 #   2. swift build in release configuration.
 #   3. Assemble LatchFold.app and Contents/PlugIns/LatchFoldFinder.appex, with Info.plists,
-#      texts in English and German, and icons rendered from the SVG files in Resources/.
-#   4. Ad-hoc code signature from the inside out: first the extension (sandboxed), then the app.
+#      texts in English and German, icons rendered from the SVG files in Resources/, and
+#      Sparkle.framework under Contents/Frameworks (without it the app does not start).
+#   4. Ad-hoc code signature with the hardened runtime, from the inside out: Sparkle's XPC
+#      services, its Updater.app and Autoupdate, the framework, the extension (sandboxed),
+#      then the app.
 #   5. Unregister the bundle from macOS and check that nothing of this repository is registered
 #      (scripts/check-registrations.sh).
 #
-# Usage: scripts/build-app.sh [--debug [--no-gate]]
+# Usage: scripts/build-app.sh [--distribution | --debug [--no-gate]]
 #
-#   --debug    Debug configuration, written to dist/debug.noindex/LatchFoldDebug.app. Contains the
-#              test hook used by scripts/e2e-check.sh. Never install or hand out this bundle.
-#   --no-gate  Skip step 1. Accepted only together with --debug.
+#   --distribution  The build that is handed out (scripts/make-dmg.sh, the release workflow).
+#                   Fails unless Resources/SparklePublicKey.txt holds the public update key,
+#                   so no release can ship without one.
+#   --debug         Debug configuration, written to dist/debug.noindex/LatchFoldDebug.app.
+#                   Contains the test hook used by scripts/e2e-check.sh. Never install or hand
+#                   out this bundle.
+#   --no-gate       Skip step 1. Accepted only together with --debug.
+#
+# Updates:
+#   - Sparkle verifies every update against the public EdDSA key in the Info.plist. The key
+#     comes from Resources/SparklePublicKey.txt through scripts/sparkle-public-key.sh.
+#   - Without --distribution, a release build with the placeholder still builds, for local
+#     use: the feed URL and the key are then left out, and the app shows that it does not
+#     update itself. The debug bundle never has a feed.
 #
 # Where the bundles go, and why:
 #   - Both folders end in .noindex. Spotlight skips such folders, and with it Launch Services
@@ -32,16 +46,33 @@ cd "$(dirname "$0")/.."
 
 configuration=release
 run_gate=1
+distribution=0
 for argument in "$@"; do
     case "$argument" in
         --debug) configuration=debug ;;
         --no-gate) run_gate=0 ;;
-        *) echo "usage: scripts/build-app.sh [--debug [--no-gate]]" >&2; exit 2 ;;
+        --distribution) distribution=1 ;;
+        *) echo "usage: scripts/build-app.sh [--distribution | --debug [--no-gate]]" >&2; exit 2 ;;
     esac
 done
 if [[ $configuration == release && $run_gate == 0 ]]; then
     echo "error: --no-gate is only accepted together with --debug" >&2
     exit 2
+fi
+if [[ $configuration == debug && $distribution == 1 ]]; then
+    echo "error: --distribution and --debug exclude each other" >&2
+    exit 2
+fi
+
+# The public update key. Checked before anything is built: a distribution build without a
+# key stops here, with the reason from scripts/sparkle-public-key.sh.
+update_key=""
+if [[ $configuration == release ]]; then
+    if [[ $distribution == 1 ]]; then
+        update_key="$(scripts/sparkle-public-key.sh)"
+    else
+        update_key="$(scripts/sparkle-public-key.sh 2> /dev/null || true)"
+    fi
 fi
 
 readonly VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
@@ -52,6 +83,8 @@ else
     readonly APP="dist/debug.noindex/LatchFoldDebug.app"
 fi
 readonly APPEX="$APP/Contents/PlugIns/LatchFoldFinder.appex"
+readonly SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+readonly SPARKLE_SOURCE=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 readonly DEBUG_APP_ID="ch.bebamu.latchfold.debug"
 readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
@@ -90,9 +123,16 @@ cp "$BIN/LatchFoldFinder" "$APPEX/Contents/MacOS/LatchFoldFinder"
 # Info.plists with the build number filled in.
 sed "s/BUILD_NUMBER/$BUILD_NUMBER/" Resources/Info.plist > "$APP/Contents/Info.plist"
 sed "s/BUILD_NUMBER/$BUILD_NUMBER/" Resources/Extension/Info.plist > "$APPEX/Contents/Info.plist"
+plist() { /usr/libexec/PlistBuddy -c "$1" "$2"; }
+if [[ -n $update_key ]]; then
+    plist "Set :SUPublicEDKey $update_key" "$APP/Contents/Info.plist"
+else
+    # No key, no updates: without both entries the app never starts the updater.
+    plist "Delete :SUFeedURL" "$APP/Contents/Info.plist"
+    plist "Delete :SUPublicEDKey" "$APP/Contents/Info.plist"
+fi
 if [[ $configuration == debug ]]; then
     # A different app for macOS: own ids, and nothing that lets it handle links or packages.
-    plist() { /usr/libexec/PlistBuddy -c "$1" "$2"; }
     plist "Set :CFBundleIdentifier $DEBUG_APP_ID" "$APP/Contents/Info.plist"
     plist "Set :CFBundleName LatchFoldDebug" "$APP/Contents/Info.plist"
     plist "Set :CFBundleDisplayName LatchFold Debug" "$APP/Contents/Info.plist"
@@ -117,11 +157,45 @@ find "$BIN" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$APP/Contents/Resources
 swift scripts/make-icon.swift Resources/AppIcon.svg Resources/AppIcon-small.svg "$APP/Contents/Resources/AppIcon.icns"
 swift scripts/make-icon.swift Resources/VaultIcon.svg Resources/VaultIcon-small.svg "$APP/Contents/Resources/VaultIcon.icns"
 
+# Sparkle. The loader looks for it under @rpath/Sparkle.framework, and the app's rpath points
+# to Contents/Frameworks (see Package.swift). ditto keeps the symbolic links of the framework.
+[[ -d $SPARKLE_SOURCE ]] || { echo "error: $SPARKLE_SOURCE is missing" >&2; exit 1; }
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE_SOURCE" "$SPARKLE"
+
 echo "==> Signing (ad-hoc, hardened runtime)"
-codesign --force --sign - --timestamp=none --options runtime \
-    --entitlements Resources/Extension/LatchFoldFinder.entitlements "$APPEX"
-codesign --force --sign - --timestamp=none --options runtime "$APP"
+# codesign reports every replaced signature on stderr. Shown only if signing fails.
+sign() {
+    local output
+    output="$(codesign --force --sign - --timestamp=none --options runtime "$@" 2>&1)" \
+        || { echo "$output" >&2; return 1; }
+}
+# From the inside out: signing a bundle seals what is inside it, so anything signed later
+# would break the seal of its container. Sparkle's XPC services keep their entitlements.
+for service in "$SPARKLE"/Versions/B/XPCServices/*.xpc; do
+    sign --preserve-metadata=entitlements "$service"
+done
+sign "$SPARKLE/Versions/B/Updater.app"
+sign "$SPARKLE/Versions/B/Autoupdate"
+sign "$SPARKLE"
+sign --entitlements Resources/Extension/LatchFoldFinder.entitlements "$APPEX"
+# The app needs one entitlement to load Sparkle at all. The hardened runtime only lets a
+# process load libraries signed by Apple or by its own team, and an ad-hoc signature has no
+# team: without the exception dyld refuses the framework ("different Team IDs") and the app
+# does not start. Everything else of the hardened runtime stays in force.
+sign --entitlements Resources/LatchFold.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
+
+# A distribution build must carry exactly the key from the repository.
+if [[ $distribution == 1 ]] \
+    && [[ "$(plist 'Print :SUPublicEDKey' "$APP/Contents/Info.plist")" != "$update_key" ]]; then
+    echo "error: the bundle does not carry the public update key" >&2
+    exit 1
+fi
+if grep -q "SPARKLE_PUBLIC_KEY" "$APP/Contents/Info.plist"; then
+    echo "error: the bundle still carries the placeholder of the update key" >&2
+    exit 1
+fi
 
 # The test hook must never reach a release bundle.
 if [[ $configuration == release ]] && grep -q "LATCHFOLD_E2E" "$APP/Contents/MacOS/LatchFold"; then
@@ -142,6 +216,10 @@ scripts/check-registrations.sh
 
 echo
 echo "Built $APP (version $VERSION, build $BUILD_NUMBER, $configuration)"
+if [[ $configuration == release && -z $update_key ]]; then
+    echo "Note: built without the public update key. This bundle does not update itself and"
+    echo "      must not be handed out. See scripts/sparkle-generate-key.sh."
+fi
 if [[ $configuration == release ]]; then
     echo "Install for the current user: scripts/install-local.sh"
 fi

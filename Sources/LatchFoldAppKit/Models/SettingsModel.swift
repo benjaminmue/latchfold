@@ -46,6 +46,13 @@ public struct LockoutStageDraft: Equatable, Sendable {
     }
 }
 
+/// Was der Bereich "Updates" über die Suche zeigt.
+public struct UpdateStatus: Equatable, Sendable {
+    public var isConfigured = false
+    public var canCheck = false
+    public var lastCheck: Date?
+}
+
 /// Zustand des Einstellungsfensters: die Sperre davor, die Liste der Ordner und die Regeln.
 @MainActor
 public final class SettingsModel: ObservableObject {
@@ -90,13 +97,17 @@ public final class SettingsModel: ObservableObject {
     private var lastCustomStages = LockoutPolicy.customDefault.stages
     @Published public private(set) var pendingReauthorization: Reauthorization?
     @Published public private(set) var failure: FailureReason?
+    /// Stand der Update-Suche, siehe `UpdateChecking`.
+    @Published public private(set) var updateStatus = UpdateStatus()
 
     private let service: FolderService
     private let biometry: any BiometricAuthenticating
+    private let updates: any UpdateChecking
 
-    public init(service: FolderService, biometry: any BiometricAuthenticating) {
+    public init(service: FolderService, biometry: any BiometricAuthenticating, updates: any UpdateChecking) {
         self.service = service
         self.biometry = biometry
+        self.updates = updates
     }
 
     /// Ob dieser Mac Touch ID gerade anbietet.
@@ -121,6 +132,8 @@ public final class SettingsModel: ObservableObject {
         settings = await service.settings()
         preset = settings.lockoutPolicy.preset
         gateFeedback = .none
+        updates.statusChanged = { [weak self] in self?.refreshUpdateStatus() }
+        refreshUpdateStatus()
         if settings.requireAppPassword {
             gate = .locked
         } else {
@@ -267,8 +280,18 @@ public final class SettingsModel: ObservableObject {
         await apply { $0.touchIDForSettings = enabled }
     }
 
-    public func setCheckForUpdatesDaily(_ enabled: Bool) async {
-        await apply { $0.checkForUpdatesDaily = enabled }
+    /// Die wöchentliche Suche. Gespeichert wird zuerst: scheitert das, bleibt auch der Updater
+    /// beim alten Stand.
+    public func setCheckForUpdatesAutomatically(_ enabled: Bool) async {
+        await apply { $0.checkForUpdatesAutomatically = enabled }
+        updates.setAutomaticChecks(settings.checkForUpdatesAutomatically)
+    }
+
+    /// "Jetzt suchen". Nur bei offener Sperre und wenn nicht schon eine Suche läuft.
+    public func checkForUpdatesNow() {
+        guard gate == .unlocked, updates.canCheckForUpdates else { return }
+        updates.checkForUpdates()
+        refreshUpdateStatus()
     }
 
     /// Ersetzt das App-Passwort. `true`, wenn das bisherige gestimmt hat und das neue gilt.
@@ -289,6 +312,14 @@ public final class SettingsModel: ObservableObject {
     }
 
     // MARK: - Intern
+
+    private func refreshUpdateStatus() {
+        updateStatus = UpdateStatus(
+            isConfigured: updates.isConfigured,
+            canCheck: updates.canCheckForUpdates,
+            lastCheck: updates.lastCheck
+        )
+    }
 
     private func open() async {
         gate = .unlocked

@@ -96,6 +96,32 @@ import Testing
         #expect(document["LSItemContentTypes"] as? [String] == ["ch.bebamu.latchfold.vault"])
     }
 
+    /// Die App trägt genau eine Ausnahme der Hardened Runtime: ohne sie lädt ein ad hoc
+    /// signiertes Programm Sparkle nicht. Jede weitere wäre eine Lockerung und fällt hier auf.
+    @Test func appCarriesOnlyTheEntitlementSparkleNeeds() throws {
+        let entitlements = try Self.plist("Resources/LatchFold.entitlements")
+        #expect(entitlements["com.apple.security.cs.disable-library-validation"] as? Bool == true)
+        #expect(entitlements.count == 1)
+    }
+
+    /// Updates: Feed bei GitHub über HTTPS, Signatur für Feed und Update verlangt, kein
+    /// Systemprofil, keine Installer-Pakete, kein JavaScript in den Hinweisen zur Version.
+    @Test func updateFeedIsSignedAndSendsNoProfile() throws {
+        let info = try Self.plist("Resources/Info.plist")
+        #expect(info["SUFeedURL"] as? String
+            == "https://github.com/benjaminmue/latchfold/releases/latest/download/appcast.xml")
+        // Den Schlüssel setzt scripts/build-app.sh aus Resources/SparklePublicKey.txt ein.
+        #expect(info["SUPublicEDKey"] as? String == "SPARKLE_PUBLIC_KEY")
+        #expect(info["SUScheduledCheckInterval"] as? Int == 7 * 24 * 60 * 60)
+        for key in ["SUEnableAutomaticChecks", "SUVerifyUpdateBeforeExtraction", "SURequireSignedFeed",
+                    "SURequireFeedBundleIdentifier"] {
+            #expect(info[key] as? Bool == true, "\(key)")
+        }
+        for key in ["SUEnableSystemProfiling", "SUAllowsPackageUpdates", "SUEnableJavaScript"] {
+            #expect(info[key] as? Bool == false, "\(key)")
+        }
+    }
+
     @Test func extensionBundleIsASandboxedFinderSyncExtension() throws {
         let info = try Self.plist("Resources/Extension/Info.plist")
         #expect((info["CFBundleIdentifier"] as? String)?.hasPrefix("ch.bebamu.latchfold.") == true)

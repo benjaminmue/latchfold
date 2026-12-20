@@ -18,3 +18,23 @@ public protocol SystemIntegrating: AnyObject {
     /// Lässt LatchFold beim Anmelden starten.
     func registerLoginItem() throws
 }
+
+/// Die Suche nach Updates, wie die Einstellungen sie brauchen. Die App setzt das mit Sparkle um.
+///
+/// Übertragen wird dabei nur die Abfrage des Feeds. Ein Systemprofil sendet LatchFold nie.
+@MainActor
+public protocol UpdateChecking: AnyObject {
+    /// Ob dieser Build einen Update-Feed und einen Schlüssel zum Prüfen der Updates hat.
+    /// Dem Prüf-Build und einem Build ohne hinterlegten Schlüssel fehlt beides.
+    var isConfigured: Bool { get }
+    /// Falsch, solange eine Suche oder eine Installation läuft.
+    var canCheckForUpdates: Bool { get }
+    /// Wann zuletzt gesucht wurde, von selbst oder auf Wunsch.
+    var lastCheck: Date? { get }
+    /// Wird gerufen, wenn sich `canCheckForUpdates` oder `lastCheck` geändert haben.
+    var statusChanged: (@MainActor () -> Void)? { get set }
+    /// Schaltet die wöchentliche Suche ein oder aus.
+    func setAutomaticChecks(_ enabled: Bool)
+    /// Sucht jetzt. Das Ergebnis zeigt der Updater in seinem eigenen Fenster.
+    func checkForUpdates()
+}

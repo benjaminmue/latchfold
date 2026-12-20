@@ -299,3 +299,30 @@ final class FakeSystem: SystemIntegrating {
         loginItemRegistrations += 1
     }
 }
+
+@MainActor
+final class FakeUpdater: UpdateChecking {
+    var isConfigured = true
+    var canCheckForUpdates = true
+    var lastCheck: Date?
+    var statusChanged: (@MainActor () -> Void)?
+    private(set) var automaticChecks: [Bool] = []
+    private(set) var checks = 0
+
+    func setAutomaticChecks(_ enabled: Bool) {
+        automaticChecks.append(enabled)
+    }
+
+    /// Wie der echte Updater: während der Suche lässt sich keine zweite beginnen.
+    func checkForUpdates() {
+        checks += 1
+        canCheckForUpdates = false
+    }
+
+    /// Die Suche ist zu Ende, der Updater meldet seinen neuen Stand.
+    func finishCheck(at date: Date) {
+        lastCheck = date
+        canCheckForUpdates = true
+        statusChanged?()
+    }
+}

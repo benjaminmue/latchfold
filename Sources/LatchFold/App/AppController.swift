@@ -13,6 +13,7 @@ final class AppController {
     private let windows = WindowCoordinator()
     private let biometry = LocalBiometry()
     private let system = SystemIntegration()
+    private let updater = SparkleUpdater()
     private let requests: AsyncStream<IncomingRequest>
     private let incoming: AsyncStream<IncomingRequest>.Continuation
     private var observers: SystemObservers?
@@ -56,6 +57,7 @@ final class AppController {
                 return
             }
             observers = SystemObservers(service: service)
+            updater.start(automaticChecks: await service.settings().checkForUpdatesAutomatically)
             for await request in requests {
                 await present(service.route(request))
             }
@@ -96,7 +98,7 @@ final class AppController {
     }
 
     private func showSettings() async {
-        let model = SettingsModel(service: service, biometry: biometry)
+        let model = SettingsModel(service: service, biometry: biometry, updates: updater)
         await model.load()
         windows.show("settings", title: loc("settings.windowTitle"), resizable: true, onClose: model.lock) {
             SettingsView(model: model)

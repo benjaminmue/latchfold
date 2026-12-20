@@ -12,14 +12,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Die Einstellungen verlangen das App-Passwort. Aus heisst: das Fenster öffnet sich direkt.
     public var requireAppPassword = true
     public var touchIDForSettings = false
-    public var checkForUpdatesDaily = true
+    /// Sucht einmal pro Woche nach Updates. Den Abstand legt die App fest, nicht der Benutzer.
+    public var checkForUpdatesAutomatically = true
     public var betaChannel = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case idleLockEnabled, idleLockMinutes, lockoutPolicy, requireAppPassword, touchIDForSettings
-        case checkForUpdatesDaily, betaChannel
+        // Der Name in der Datei stammt aus der Zeit vor den Updates und bleibt, damit eine
+        // bestehende Konfiguration ihre Einstellung behält.
+        case checkForUpdatesAutomatically = "checkForUpdatesDaily"
+        case betaChannel
     }
 
     public init(from decoder: Decoder) throws {
@@ -35,8 +39,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
             ?? defaults.requireAppPassword
         touchIDForSettings = try container.decodeIfPresent(Bool.self, forKey: .touchIDForSettings)
             ?? defaults.touchIDForSettings
-        checkForUpdatesDaily = try container.decodeIfPresent(Bool.self, forKey: .checkForUpdatesDaily)
-            ?? defaults.checkForUpdatesDaily
+        checkForUpdatesAutomatically = try container.decodeIfPresent(
+            Bool.self, forKey: .checkForUpdatesAutomatically
+        ) ?? defaults.checkForUpdatesAutomatically
         betaChannel = try container.decodeIfPresent(Bool.self, forKey: .betaChannel)
             ?? defaults.betaChannel
     }

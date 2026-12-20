@@ -180,7 +180,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         #expect(settings.lockoutPolicy == .standard)
         #expect(settings.requireAppPassword)
         #expect(!settings.touchIDForSettings)
-        #expect(settings.checkForUpdatesDaily)
+        #expect(settings.checkForUpdatesAutomatically)
         #expect(!settings.betaChannel)
         #expect(AppSettings.idleLockMinutesRange == 1...720)
     }
@@ -195,6 +195,16 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         #expect(partial.lockoutPolicy == .standard)
     }
 
+    /// Die Einstellung zur Update-Suche steht unter ihrem ersten Namen in der Datei, damit
+    /// eine Konfiguration von vor den Updates ihren Wert behält.
+    @Test func updateCheckKeepsItsStoredName() throws {
+        #expect(try !decode("{\"checkForUpdatesDaily\":false}").checkForUpdatesAutomatically)
+        var settings = AppSettings()
+        settings.checkForUpdatesAutomatically = false
+        let stored = try #require(String(data: JSONEncoder().encode(settings), encoding: .utf8))
+        #expect(stored.contains("\"checkForUpdatesDaily\":false"))
+    }
+
     @Test func codableRoundTripKeepsEveryField() throws {
         var settings = AppSettings()
         settings.idleLockEnabled = false
@@ -202,7 +212,7 @@ private func folder(_ name: String, id: UUID = UUID()) -> RegisteredFolder {
         settings.lockoutPolicy = try LockoutPolicy.escalating.withDestroyThreshold(25)
         settings.requireAppPassword = false
         settings.touchIDForSettings = true
-        settings.checkForUpdatesDaily = false
+        settings.checkForUpdatesAutomatically = false
         settings.betaChannel = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)) == settings)
     }

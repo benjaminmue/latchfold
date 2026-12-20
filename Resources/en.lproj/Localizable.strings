@@ -215,7 +215,9 @@
 "settings.security.changePassword.title" = "Change app password";
 "settings.security.currentPassword" = "Current app password";
 
-"settings.updates.daily" = "Check for updates automatically every day";
+"settings.updates.automatic" = "Check for updates automatically once a week";
 "settings.updates.checkNow" = "Check now";
-"settings.updates.note" = "Updates arrive in a later version.";
+"settings.updates.lastCheck" = "Last checked: %@";
+"settings.updates.neverChecked" = "Not checked yet.";
+"settings.updates.unavailable" = "This build has no update feed and does not update itself.";
 "settings.updates.version" = "Installed version: %@";

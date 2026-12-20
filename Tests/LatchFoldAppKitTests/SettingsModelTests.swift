@@ -5,9 +5,11 @@ import Testing
 
 @MainActor
 @Suite struct SettingsModelTests {
-    private func opened(_ world: TestWorld, biometry: FakeBiometry = FakeBiometry()) async throws -> SettingsModel {
+    private func opened(
+        _ world: TestWorld, biometry: FakeBiometry = FakeBiometry(), updates: FakeUpdater = FakeUpdater()
+    ) async throws -> SettingsModel {
         try await world.setUp()
-        let model = SettingsModel(service: world.service, biometry: biometry)
+        let model = SettingsModel(service: world.service, biometry: biometry, updates: updates)
         await model.load()
         model.gatePassword = TestWorld.appPassword
         await model.unlock()
@@ -18,7 +20,7 @@ import Testing
         let world = try TestWorld()
         try await world.setUp()
         try await world.lockFolder()
-        let model = SettingsModel(service: world.service, biometry: FakeBiometry())
+        let model = SettingsModel(service: world.service, biometry: FakeBiometry(), updates: FakeUpdater())
         await model.load()
         #expect(model.gate == .locked && model.folders.isEmpty && !model.offersTouchID)
 
@@ -50,7 +52,7 @@ import Testing
     @Test func blocksAfterTooManyWrongAppPasswords() async throws {
         let world = try TestWorld()
         try await world.setUp()
-        let model = SettingsModel(service: world.service, biometry: FakeBiometry())
+        let model = SettingsModel(service: world.service, biometry: FakeBiometry(), updates: FakeUpdater())
         await model.load()
         for _ in 0 ..< 5 {
             model.gatePassword = "wrong password 1"
@@ -64,7 +66,7 @@ import Testing
         let world = try TestWorld()
         try await world.setUp()
         let biometry = FakeBiometry()
-        let model = SettingsModel(service: world.service, biometry: biometry)
+        let model = SettingsModel(service: world.service, biometry: biometry, updates: FakeUpdater())
         await model.load()
         #expect(model.isBiometryAvailable && !model.offersTouchID)
         await model.unlockWithTouchID(reason: "unlock the settings")
@@ -91,7 +93,7 @@ import Testing
         try await world.setUp()
         try await world.service.updateSettings { $0.requireAppPassword = false }
         try await world.lockFolder()
-        let model = SettingsModel(service: world.service, biometry: FakeBiometry())
+        let model = SettingsModel(service: world.service, biometry: FakeBiometry(), updates: FakeUpdater())
         await model.load()
         #expect(model.gate == .unlocked && model.folders.count == 1)
     }
@@ -101,7 +103,7 @@ import Testing
         try await world.setUp()
         let folder = try await world.lockFolder().summary
         try FileManager.default.removeItem(at: world.package().url)
-        let model = SettingsModel(service: world.service, biometry: FakeBiometry())
+        let model = SettingsModel(service: world.service, biometry: FakeBiometry(), updates: FakeUpdater())
         await model.load()
 
         await model.setIdleLock(enabled: false)
@@ -444,16 +446,58 @@ import Testing
         await model.setIdleLock(minutes: 0)
         await model.setRequireAppPassword(false)
         await model.setTouchIDForSettings(true)
-        await model.setCheckForUpdatesDaily(false)
+        await model.setCheckForUpdatesAutomatically(false)
 
         let saved = try world.store.load().settings
         #expect(!saved.idleLockEnabled && saved.idleLockMinutes == 1)
-        #expect(!saved.requireAppPassword && saved.touchIDForSettings && !saved.checkForUpdatesDaily)
+        #expect(!saved.requireAppPassword && saved.touchIDForSettings && !saved.checkForUpdatesAutomatically)
         #expect(model.settings == saved)
 
         world.store.failsOnSave.value = true
         await model.setIdleLock(enabled: true)
         #expect(model.failure == .other("injected") && !model.settings.idleLockEnabled)
+    }
+
+    @Test func updateSearchFollowsTheSettingAndTheGate() async throws {
+        let world = try TestWorld()
+        let updater = FakeUpdater()
+        updater.lastCheck = TestWorld.start
+        let model = try await opened(world, updates: updater)
+        #expect(model.updateStatus == UpdateStatus(isConfigured: true, canCheck: true, lastCheck: TestWorld.start))
+
+        // Die Einstellung geht erst nach dem Speichern an den Updater.
+        await model.setCheckForUpdatesAutomatically(false)
+        await model.setCheckForUpdatesAutomatically(true)
+        #expect(updater.automaticChecks == [false, true])
+        world.store.failsOnSave.value = true
+        await model.setCheckForUpdatesAutomatically(false)
+        #expect(updater.automaticChecks == [false, true, true] && model.settings.checkForUpdatesAutomatically)
+        world.store.failsOnSave.value = false
+
+        // Während der Suche ist "Jetzt suchen" aus, ein zweiter Klick beginnt keine zweite.
+        model.checkForUpdatesNow()
+        #expect(updater.checks == 1 && !model.updateStatus.canCheck)
+        model.checkForUpdatesNow()
+        #expect(updater.checks == 1)
+        let finished = TestWorld.start.addingTimeInterval(90)
+        updater.finishCheck(at: finished)
+        #expect(model.updateStatus == UpdateStatus(isConfigured: true, canCheck: true, lastCheck: finished))
+
+        // Hinter der Sperre sucht nichts.
+        model.lock()
+        model.checkForUpdatesNow()
+        #expect(updater.checks == 1)
+    }
+
+    /// Ein Build ohne Feed und Schlüssel, etwa der Prüf-Build: nichts zu suchen.
+    @Test func buildWithoutUpdateFeedOffersNoSearch() async throws {
+        let updater = FakeUpdater()
+        updater.isConfigured = false
+        updater.canCheckForUpdates = false
+        let model = try await opened(try TestWorld(), updates: updater)
+        #expect(model.updateStatus == UpdateStatus())
+        model.checkForUpdatesNow()
+        #expect(updater.checks == 0)
     }
 
     @Test func changesTheAppPassword() async throws {
@@ -478,7 +522,7 @@ import Testing
         let world = try TestWorld()
         try await world.setUp()
         _ = try await world.service.verifyAppPassword("wrong password 1")
-        let model = SettingsModel(service: world.service, biometry: FakeBiometry())
+        let model = SettingsModel(service: world.service, biometry: FakeBiometry(), updates: FakeUpdater())
         await model.load()
         world.store.failsOnSave.value = true
         model.gatePassword = TestWorld.appPassword
