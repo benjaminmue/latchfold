@@ -30,7 +30,7 @@ This is a spare-time project with one maintainer. There is no bug bounty.
 
 ## Supported versions
 
-Only the latest release receives security fixes. There is no release yet; until the first one, the `main` branch is the supported state.
+Only the latest release receives security fixes.
 
 | Version | Supported |
 |---|---|
