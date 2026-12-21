@@ -19,9 +19,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The whole history: scripts/build-app.sh --distribution counts the commits for the
+      # build number and stops on a shallow clone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Print the toolchain
         run: |
