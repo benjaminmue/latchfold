@@ -120,7 +120,14 @@ import Testing
     @Test func appBundleDeclaresSchemeAndPackageType() throws {
         let info = try Self.plist("Resources/Info.plist")
         #expect(info["CFBundleIdentifier"] as? String == "ch.bebamu.latchfold")
-        #expect(info["CFBundleShortVersionString"] as? String == "0.1.0")
+        // App, Erweiterung und der oberste Abschnitt im CHANGELOG tragen dieselbe Version.
+        let changelog = try String(contentsOf: Self.root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
+        let newest = changelog.split(separator: "\n").first { $0.hasPrefix("## ") }?
+            .dropFirst(3).split(separator: " ").first.map(String.init)
+        let version = try #require(info["CFBundleShortVersionString"] as? String)
+        #expect(version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil)
+        #expect(newest == version)
+        #expect(try Self.plist("Resources/Extension/Info.plist")["CFBundleShortVersionString"] as? String == version)
         #expect(info["LSUIElement"] as? Bool == true)
 
         let schemes = (info["CFBundleURLTypes"] as? [[String: Any]])?.first?["CFBundleURLSchemes"] as? [String]
