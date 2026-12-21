@@ -68,14 +68,12 @@ body:
       placeholder: "for example 15.2"
     validations:
       required: true
-  - type: dropdown
+  - type: input
     id: mac
     attributes:
       label: Mac
-      options:
-        - Apple silicon
-        - Intel with T2 chip
-        - Intel without T2 chip
+      description: LatchFold runs on Apple silicon only.
+      placeholder: "for example MacBook Air M2"
     validations:
       required: true
   - type: dropdown
