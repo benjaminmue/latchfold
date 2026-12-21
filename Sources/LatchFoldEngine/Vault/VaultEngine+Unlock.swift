@@ -38,7 +38,9 @@ extension VaultEngine {
         try images.detachDevice(ofImage: package.image)
         // Nach einem Neustart steht vom letzten Entsperren noch ein leerer Ordner da.
         try removeLeftoverDirectory(mountpoint)
-        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
+        // Nur für den Besitzer offen, bis das Volume daran hängt. Danach gelten die Rechte an
+        // der Wurzel des Volumes, also die des Ordners, wie er gesperrt wurde.
+        try PrivateDirectory.create(at: mountpoint)
         // Der Ordner heisst wie das Original, auch in der Schreibweise seiner Umlaute.
         ExactName.apply(package.exactFolderName, to: mountpoint)
         do {

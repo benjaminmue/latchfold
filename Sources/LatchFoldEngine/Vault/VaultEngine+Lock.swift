@@ -97,7 +97,7 @@ extension VaultEngine {
         try progress(.prepared)
 
         try createStaging(for: entry)
-        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
+        try PrivateDirectory.create(at: mountpoint)
         try images.create(
             image: staged.image,
             capacityBytes: plan.imageCapacityBytes,
@@ -107,6 +107,9 @@ extension VaultEngine {
         try progress(.imageCreated)
 
         try images.attach(image: staged.image, mountpoint: mountpoint, passphrase: passphrase)
+        // Die Wurzel eines neuen Volumes steht mit 0755 da. Geschlossen wird sie, bevor Inhalt
+        // hineinkommt. Die Rechte des Originals folgen zuletzt, unmittelbar vor dem Aushängen.
+        try PrivateDirectory.close(mountpoint)
         VolumeRoot.disableEventLog(at: mountpoint)
         // Der Header merkt sich das Volume, damit ein späteres Löschen von aussen auffällt.
         var header = header

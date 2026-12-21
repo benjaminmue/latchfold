@@ -47,7 +47,9 @@ extension VaultEngine {
         let staging = entry.stagingURL
         try progress(.prepared)
 
-        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: true)
+        // Ein leerer Rest eines früheren Versuchs trüge noch die Rechte von damals.
+        try removeLeftoverDirectory(mountpoint)
+        try PrivateDirectory.create(at: mountpoint)
         try images.attach(image: package.image, mountpoint: mountpoint, passphrase: folderKey.hexPassphrase)
         try confirmVolume(of: package, at: mountpoint, acceptingReplacement: false)
         try progress(.imageAttached)
@@ -57,6 +59,9 @@ extension VaultEngine {
         try SpaceRequirement.require(
             SpaceRequirement.forCopy(ofBytes: content.totalBytes), on: space.space(at: package.url)
         )
+        // Die Kopie bleibt bei 0700, über das Umbenennen an ihren Ort hinaus, bis `finalize`
+        // als Letztes die Rechte und die Liste des Originals setzt. Endet die App vorher,
+        // steht der Klartext so lange nur dem Besitzer offen.
         try createStaging(for: entry)
         try copyVolumeContents(of: mountpoint, to: staging)
         try progress(.contentCopied)

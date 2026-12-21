@@ -29,6 +29,7 @@ First release.
 - Files that another program could have planted are read as untrusted: the header of a locked folder, the configuration and the journal of an interrupted operation are only read from a regular file, never through a symbolic link, and only up to a size limit. A header with more than 32 recovery slots is refused.
 - A folder that is swapped for a symbolic link while it is being locked is not followed. A folder that changes while it is being locked, or in which a program has a file open for writing, is not removed: it stays as it is and the encrypted copy is discarded. Programs that only read, such as Spotlight or Quick Look, and Finder's `.DS_Store` files do not stop a lock. After a crash in the middle of removing the original, nothing more is deleted if what is left of it was changed in the meantime.
 - The journal of an interrupted operation is authenticated (HMAC-SHA256, key bound to the Secure Enclave), and the folders an operation creates carry a random marker. A planted or edited journal, or one that names folders without its marker, deletes nothing.
+- Folders that hold plain content while LatchFold works are open to their owner only (0700) from the moment they are created: the copy made when protection is removed, the package while it is being built, every mountpoint and the root of a new volume. The rights of the original are set last, also after a crash.
 - The system log names what happened. Details that can contain the path of a protected folder are marked private.
 
 ### Known limits

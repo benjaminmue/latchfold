@@ -158,8 +158,11 @@ public struct VaultEngine: Sendable {
 
     /// Legt den Ordner an, in dem die Kopie entsteht, und markiert ihn als den dieses Vorgangs.
     /// Bricht der Vorgang dazwischen ab, bleibt ein leerer Ordner, den `discardCopy` entfernt.
+    ///
+    /// Der Ordner ist nur für den Besitzer offen, siehe `PrivateDirectory`: beim Entschützen
+    /// liegt der Klartext darin, beim Sperren hängt das Volume mit dem Klartext darunter.
     func createStaging(for entry: JournalEntry) throws {
-        try FileManager.default.createDirectory(at: entry.stagingURL, withIntermediateDirectories: false)
+        try PrivateDirectory.create(at: entry.stagingURL)
         try OperationMarker.set(entry.marker, on: entry.stagingURL)
     }
 
