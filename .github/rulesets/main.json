@@ -29,7 +29,9 @@
         "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "REPLACE_WITH_CI_JOB_NAME" }
+          { "context": "Build, test, package" },
+          { "context": "Secret scan" },
+          { "context": "Dependency check" }
         ]
       }
     }
