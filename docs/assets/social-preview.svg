@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="LatchFold: Password-protect a folder on macOS, straight from Finder.">
+  <rect width="1280" height="640" fill="#F3F5F8"/>
+  <g transform="translate(530 84) scale(0.2148)"><rect x="64" y="64" width="896" height="896" rx="200" fill="#1F2A37"/>
+    <path d="M232 300h190l50 50h320a30 30 0 0 1 30 30v380a30 30 0 0 1-30 30H232a30 30 0 0 1-30-30V330a30 30 0 0 1 30-30z" fill="#3E8EDE"/>
+    <rect x="202" y="420" width="620" height="370" rx="30" fill="#6CB2F2"/>
+    <rect x="452" y="420" width="132" height="182" rx="26" fill="#3E8EDE" opacity="0.45"/>
+    <rect x="452" y="330" width="120" height="260" rx="26" fill="#F2A93B"/>
+    <circle cx="512" cy="372" r="16" fill="#B8741A"/>
+    <rect x="492" y="490" width="40" height="70" rx="14" fill="#1F2A37"/>
+  </g>
+  <text x="640" y="408" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="96" font-weight="700" fill="#1F2A37">LatchFold</text>
+  <text x="640" y="474" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="34" fill="#3D4B5C">Password-protect a folder on macOS, straight from Finder.</text>
+  <rect x="440" y="508" width="400" height="2" fill="#D5DCE5"/>
+  <text x="640" y="552" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="24" fill="#66758A" xml:space="preserve">AES-256 at rest  ·  Touch ID  ·  Unlocks in place  ·  Free and open source</text>
+</svg>
