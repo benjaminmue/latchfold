@@ -17,6 +17,7 @@ First release.
 - Updates through Sparkle from GitHub Releases: a weekly check that can be switched off, "Check now", and the date of the last check. The feed and every update are verified with an EdDSA signature. No system profile is sent.
 - Folders in iCloud Drive (including synced Desktop and Documents), OneDrive, Dropbox, Google Drive and other synced locations are refused with an explanation: sync clients change files while they are locked and create conflicting copies.
 - File and folder names keep their exact bytes through locking, unlocking and removing protection, including the Unicode form of umlauts and accents (composed or decomposed), so `git` and other tools that compare names as bytes see no renames.
+- A locked folder keeps what it carries itself: rights, access control list, extended attributes and the flags `hidden` and `nodump`. They apply while it is unlocked and after protection is removed, so a folder that was closed to other accounts stays closed.
 - English and German.
 
 ### Security

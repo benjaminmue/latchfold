@@ -3,8 +3,10 @@ import Foundation
 
 /// Zustand eines Ordnerbaums, ohne eine Datei zu öffnen.
 ///
-/// Erfasst wird die Wurzel als Volume und Dateinummer und je Eintrag darunter ein Prüfwert
-/// über Pfad, Art und Rechte, Besitzer, Flags, Dateinummer und Zugriffsliste (ACL). Bei allem
+/// Erfasst wird die Wurzel als Volume und Dateinummer, dazu ein Prüfwert über das, was sie
+/// selbst trägt: Rechte, Besitzer, Flags, Zugriffsliste (ACL) und erweiterte Attribute. Je
+/// Eintrag darunter steht ein Prüfwert
+/// über Pfad, Art und Rechte, Besitzer, Flags, Dateinummer und Zugriffsliste. Bei allem
 /// ausser Ordnern kommen Grösse und die Änderungszeit von Inhalt und Metadaten dazu, bei Ordnern
 /// ihre erweiterten Attribute. Der Pfad zählt Byte für Byte: ein Name, der von der
 /// zusammengesetzten Schreibweise eines Umlauts in die zerlegte wechselt, ist umbenannt.
@@ -21,7 +23,8 @@ import Foundation
 ///   oder ersetzt. Was in einem Ordner dazukommt, verschwindet oder umbenannt wird, zeigt
 ///   sich an den Einträgen selbst. Rechte, Besitzer, Flags, ACL und erweiterte Attribute
 ///   eines Ordners zählen.
-/// - Der Name der Wurzel, damit der Wert ein Umbenennen des Ordners übersteht.
+/// - Der Name der Wurzel, damit der Wert ein Umbenennen des Ordners übersteht, und wie bei
+///   jedem Ordner ihre Grösse und ihre Zeiten.
 ///
 /// Lücke: ein Programm, das eine Datei nur in den Speicher eingeblendet hat, schreibt, ohne
 /// dass sich die Zeiten sofort ändern.
@@ -35,7 +38,7 @@ struct TreeFingerprint: Equatable, Sendable {
     static func isViewMetadata(name: String, isRegularFile: Bool, size: Int64) -> Bool {
         isRegularFile && name == viewMetadataName && size <= viewMetadataMaximumBytes
     }
-    private static let magic = Data("LFTF1\n".utf8)
+    private static let magic = Data("LFTF2\n".utf8)
     private static let wordsPerEntry = SHA256.byteCount / MemoryLayout<UInt64>.size
 
     /// Prüfwert eines Eintrags: SHA-256 über seine Felder.
@@ -60,19 +63,27 @@ struct TreeFingerprint: Equatable, Sendable {
     let device: UInt64
     /// Dateinummer der Wurzel. Bleibt beim Umbenennen gleich, ein anderer Ordner hat eine andere.
     let inode: UInt64
+    /// Was die Wurzel selbst trägt, siehe `RootAttributes`: ändert es sich während des
+    /// Sperrens, stünde im Image der alte Stand.
+    let root: Entry
     let entries: Set<Entry>
 
     /// Wirft, wenn `root` kein gewöhnlicher Ordner ist oder sich ein Eintrag nicht lesen lässt.
     /// Einem symbolischen Link wird nirgends gefolgt, auch nicht an der Wurzel.
     static func scan(_ root: URL) throws -> TreeFingerprint {
-        let rootStatus = try status(of: root.path)
+        let rootStatus = try SystemCall.status(of: root.path)
         guard rootStatus.st_mode & S_IFMT == S_IFDIR else {
             throw CocoaError(.fileReadUnknown)
         }
+        let rootEntry = Entry(fields: [
+            "", String(rootStatus.st_mode), String(rootStatus.st_uid), String(rootStatus.st_gid),
+            String(rootStatus.st_flags), accessControlList(of: root.path),
+            try attributes(of: root.path).base64EncodedString(),
+        ])
         var entries = Set<Entry>()
         for path in try FileManager.default.subpathsOfDirectory(atPath: root.path) {
             let absolute = root.appendingPathComponent(path).path
-            let status = try status(of: absolute)
+            let status = try SystemCall.status(of: absolute)
             let kind = status.st_mode & S_IFMT
             let name = (path as NSString).lastPathComponent
             if isViewMetadata(name: name, isRegularFile: kind == S_IFREG, size: status.st_size) { continue }
@@ -91,20 +102,26 @@ struct TreeFingerprint: Equatable, Sendable {
             }
             entries.insert(Entry(fields: fields))
         }
-        return TreeFingerprint(device: UInt64(truncatingIfNeeded: rootStatus.st_dev), inode: rootStatus.st_ino, entries: entries)
+        return TreeFingerprint(
+            device: UInt64(truncatingIfNeeded: rootStatus.st_dev), inode: rootStatus.st_ino, root: rootEntry, entries: entries
+        )
     }
 
     /// Ob `present` derselbe Ordner ist und nichts enthält, was hier nicht genau so vermerkt
     /// ist. Fehlen darf etwas: so sieht ein Original aus, dessen Löschen unterbrochen wurde.
+    /// Was die Wurzel selbst trägt, zählt dabei nicht: vor dem Löschen nimmt LatchFold ihr
+    /// Rechte und Zugriffsliste, die das Löschen verhindern, siehe
+    /// `RootAttributes.liftRestrictions`.
     func covers(_ present: TreeFingerprint) -> Bool {
         device == present.device && inode == present.inode && present.entries.isSubset(of: entries)
     }
 
-    /// Feste Form für die Ablage: Kennung, Wurzel, dann die Prüfwerte in sortierter Folge.
+    /// Feste Form für die Ablage: Kennung, Volume und Dateinummer der Wurzel, ihr Prüfwert, dann
+    /// die Prüfwerte der Einträge in sortierter Folge.
     var encoded: Data {
         var data = Self.magic
         let sorted = entries.map(\.words).sorted { $0.lexicographicallyPrecedes($1) }
-        for word in [device, inode] + sorted.joined() {
+        for word in [device, inode] + root.words + sorted.joined() {
             withUnsafeBytes(of: word) { data.append(contentsOf: $0) }
         }
         return data
@@ -119,57 +136,37 @@ struct TreeFingerprint: Equatable, Sendable {
     init?(encoded: Data) {
         let wordSize = MemoryLayout<UInt64>.size
         let body = Data(encoded.dropFirst(Self.magic.count))
-        guard encoded.starts(with: Self.magic), body.count >= 2 * wordSize,
-              (body.count - 2 * wordSize) % SHA256.byteCount == 0
+        let headerSize = 2 * wordSize + SHA256.byteCount
+        guard encoded.starts(with: Self.magic), body.count >= headerSize,
+              (body.count - headerSize) % SHA256.byteCount == 0
         else { return nil }
-        let root = Entry(bytes: body.prefix(2 * wordSize) + Data(count: SHA256.byteCount - 2 * wordSize))
-        device = root.words[0]
-        inode = root.words[1]
-        entries = Set(stride(from: 2 * wordSize, to: body.count, by: SHA256.byteCount).map {
+        let identity = Entry(bytes: body.prefix(2 * wordSize) + Data(count: SHA256.byteCount - 2 * wordSize))
+        device = identity.words[0]
+        inode = identity.words[1]
+        root = Entry(bytes: body.subdata(in: 2 * wordSize ..< headerSize))
+        entries = Set(stride(from: headerSize, to: body.count, by: SHA256.byteCount).map {
             Entry(bytes: body.subdata(in: $0 ..< $0 + SHA256.byteCount))
         })
     }
 
-    private init(device: UInt64, inode: UInt64, entries: Set<Entry>) {
+    private init(device: UInt64, inode: UInt64, root: Entry, entries: Set<Entry>) {
         self.device = device
         self.inode = inode
+        self.root = root
         self.entries = entries
     }
 
     /// Namen und Werte aller erweiterten Attribute, in sortierter Folge und eindeutig getrennt.
     private static func attributes(of path: String) throws -> Data {
-        var names = [CChar](repeating: 0, count: max(try check(listxattr(path, nil, 0, XATTR_NOFOLLOW)), 1))
-        let length = try check(listxattr(path, &names, names.count, XATTR_NOFOLLOW))
         var result = Data()
-        for name in names.prefix(length).split(separator: 0).map({ String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }).sorted() {
-            var value = [UInt8](repeating: 0, count: max(try check(getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)), 1))
-            let size = try check(getxattr(path, name, &value, value.count, 0, XATTR_NOFOLLOW))
-            result += Data("\(name)\u{0}\(size)\u{0}".utf8) + value.prefix(size)
+        for (name, value) in try ExtendedAttributes.read(at: path).sorted(by: { $0.key < $1.key }) {
+            result += Data("\(name)\u{0}\(value.count)\u{0}".utf8) + value
         }
         return result
     }
 
-    /// Die Zugriffsliste eines Eintrags in der festen Form des Systems (`acl_copy_ext`), ohne
-    /// Namen nachzuschlagen. `-` steht für: keine Liste. Eine leere Liste ist etwas anderes.
-    /// Einem symbolischen Link wird nicht gefolgt.
+    /// Die Zugriffsliste als Feld. `-` steht für: keine Liste. Eine leere Liste ist etwas anderes.
     private static func accessControlList(of path: String) -> String {
-        guard let list = acl_get_link_np(path, ACL_TYPE_EXTENDED) else { return "-" }
-        defer { acl_free(UnsafeMutableRawPointer(list)) }
-        var external = [UInt8](repeating: 0, count: max(acl_size(list), 0))
-        let length = acl_copy_ext(&external, list, external.count)
-        return "acl:" + Data(external.prefix(max(length, 0))).base64EncodedString()
-    }
-
-    private static func check(_ result: Int) throws -> Int {
-        guard result >= 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-        }
-        return result
-    }
-
-    private static func status(of path: String) throws -> stat {
-        var status = stat()
-        _ = try check(Int(lstat(path, &status)))
-        return status
+        AccessControlList.read(at: path).map { "acl:" + $0.base64EncodedString() } ?? "-"
     }
 }

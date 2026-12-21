@@ -102,6 +102,9 @@ extension VaultEngine {
         // Ordners inzwischen etwas anderes, etwa ein symbolischer Link, dem `ditto` folgen
         // würde, wird nichts kopiert.
         try requirePlainFolder(entry.sourceURL)
+        // Was der Ordner selbst trägt. Gelesen vor dem Zustand: ändert es sich danach, fällt
+        // das am Zustand auf.
+        let root = try RootAttributes.read(at: entry.sourceURL)
         // Der Zustand vor dem Kopieren. Was sich danach am Original ändert, steht nicht sicher
         // in der Kopie, auch wenn der Vergleich der Inhalte gleich noch stimmt.
         let sourceFingerprint = try TreeFingerprint.scan(entry.sourceURL)
@@ -114,6 +117,8 @@ extension VaultEngine {
         if let folderIcon {
             try VolumeRoot.installIcon(folderIcon, at: mountpoint)
         }
+        // Zuletzt: mit Rechten 0555 an der Wurzel liesse sich im Volume nichts mehr anlegen.
+        try root.apply(to: mountpoint)
         try detachTemporaryMount(at: mountpoint)
         try progress(.imageDetached)
 

@@ -595,7 +595,7 @@ import Testing
             let folder = try sandbox.makeFolder()
             let fingerprint = try TreeFingerprint.scan(folder)
             let encoded = fingerprint.encoded
-            #expect(encoded.count == 6 + 16 + 32 * fingerprint.entries.count)
+            #expect(encoded.count == 6 + 16 + 32 + 32 * fingerprint.entries.count)
             #expect(fingerprint.entries.count == 10)
             #expect(TreeFingerprint(encoded: encoded) == fingerprint)
             #expect(try TreeFingerprint.scan(folder).encoded == encoded)
@@ -603,11 +603,11 @@ import Testing
 
             try FileManager.default.createDirectory(at: sandbox.url("empty"), withIntermediateDirectories: false)
             let empty = try TreeFingerprint.scan(sandbox.url("empty"))
-            #expect(empty.encoded.count == 22 && TreeFingerprint(encoded: empty.encoded) == empty)
+            #expect(empty.encoded.count == 54 && TreeFingerprint(encoded: empty.encoded) == empty)
 
             var otherMagic = encoded
             otherMagic[0] ^= 1
-            for damaged in [Data(), Data(encoded.prefix(21)), Data(encoded.dropLast()), encoded + Data([0]), otherMagic] {
+            for damaged in [Data(), Data(encoded.prefix(21)), Data(encoded.prefix(53)), Data("LFTF1\n".utf8) + encoded.dropFirst(6), Data(encoded.dropLast()), encoded + Data([0]), otherMagic] {
                 #expect(TreeFingerprint(encoded: damaged) == nil, "\(damaged.count) bytes")
             }
         }

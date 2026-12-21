@@ -47,6 +47,10 @@ struct JournalEntry: Codable, Equatable, Sendable {
     /// siehe `VaultJournal.fingerprint(of:)`. Gelöscht wird das Original nur, wenn es noch so
     /// aussieht.
     var sourceFingerprint: Data?
+    /// Nur beim Entschützen, ab `committed`: Rechte und Zugriffsliste, die der Ordner am Ende
+    /// bekommt. Sie stehen hier und nicht schon an der Kopie, weil sie auch LatchFold am
+    /// Schreiben hindern können, und weil das Image, aus dem sie stammen, am Ende gelöscht ist.
+    var restoredAccess: RootAttributes.Access?
 
     /// Alle Pfade folgen aus Vorgang und Paket. Ein Journal mit anderen Pfaden ist nicht von
     /// LatchFold, siehe `isConsistent`.
@@ -57,7 +61,8 @@ struct JournalEntry: Codable, Equatable, Sendable {
         package: VaultPackage,
         folderName: String? = nil,
         phase: Phase = .prepared,
-        sourceFingerprint: Data? = nil
+        sourceFingerprint: Data? = nil,
+        restoredAccess: RootAttributes.Access? = nil
     ) {
         let parent = package.url.deletingLastPathComponent()
         let packageName = package.url.lastPathComponent
@@ -67,6 +72,7 @@ struct JournalEntry: Codable, Equatable, Sendable {
         self.folderName = folderName ?? package.displayName
         self.phase = phase
         self.sourceFingerprint = sourceFingerprint
+        self.restoredAccess = restoredAccess
         switch operation {
         case .lock:
             let staging = parent.appendingPathComponent(".\(packageName)-locking", isDirectory: true)
@@ -115,7 +121,8 @@ struct JournalEntry: Codable, Equatable, Sendable {
         guard let package = try? VaultPackage(url: packageURL) else { return false }
         let expected = JournalEntry(
             id: id, marker: marker, operation: operation, package: package,
-            folderName: folderName, phase: phase, sourceFingerprint: sourceFingerprint
+            folderName: folderName, phase: phase, sourceFingerprint: sourceFingerprint,
+            restoredAccess: restoredAccess
         )
         return self == expected && folderName == package.displayName && (operation != .lock || phase == .prepared || sourceFingerprint != nil)
     }

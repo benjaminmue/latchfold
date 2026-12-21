@@ -216,12 +216,19 @@ public struct VaultEngine: Sendable {
             try requirePublishedCopy(of: entry)
             if entry.operation == .lock {
                 try requireRecordedOriginal(of: entry, untouched: untouched)
+                // Schon Teil des Löschens: ein Original mit Rechten 0555 liesse sich nicht leeren.
+                RootAttributes.liftRestrictions(from: entry.doomedURL)
             }
             // Unmittelbar nach der Prüfung, ohne einen Schritt dazwischen.
             try files.removeItem(at: entry.doomedURL)
         }
         try progress(.sourceRemoved)
         OperationMarker.clear(from: entry.destinationURL)
+        // Zuletzt, weil Rechte und Zugriffsliste auch LatchFold am Schreiben hindern können.
+        // Fehlt der Ordner bei einem zweiten Anlauf, gibt es nichts mehr zu setzen.
+        if let access = entry.restoredAccess, isPlainFolder(entry.destinationURL) {
+            try access.apply(to: entry.destinationURL)
+        }
         try journal.remove(entry)
     }
 

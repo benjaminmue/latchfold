@@ -158,6 +158,15 @@ enum FinderInfo {
         return count == length ? info : [UInt8](repeating: 0, count: length)
     }
 
+    /// Dieselbe Information ohne die Marke für ein eigenes Icon. `nil`, wenn dann nichts mehr
+    /// darin steht. Was nicht die feste Länge hat, bleibt, wie es ist.
+    static func withoutCustomIcon(_ info: Data) -> Data? {
+        guard info.count == length else { return info }
+        var info = [UInt8](info)
+        info[flagsOffset] &= ~hasCustomIconBit
+        return info.allSatisfy { $0 == 0 } ? nil : Data(info)
+    }
+
     private static func removeIfPresent(at url: URL) -> Int32 {
         let status = removexattr(url.path, attributeName, 0)
         return status != 0 && errno == ENOATTR ? 0 : status

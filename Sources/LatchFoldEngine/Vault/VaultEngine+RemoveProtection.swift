@@ -64,10 +64,15 @@ extension VaultEngine {
         try verify(copy: staging, against: mountpoint)
         try progress(.contentVerified)
 
+        // Was der Ordner selbst trägt, liegt an der Wurzel des Volumes, siehe `RootAttributes`.
+        let root = try RootAttributes.read(at: mountpoint)
         try detachTemporaryMount(at: mountpoint)
         try VolumeRoot.stripSystemItems(from: staging)
+        try root.applyMarks(to: staging)
         try progress(.imageDetached)
 
-        try commit(entry, progress: progress)
+        var verified = entry
+        verified.restoredAccess = root.access
+        try commit(verified, progress: progress)
     }
 }
