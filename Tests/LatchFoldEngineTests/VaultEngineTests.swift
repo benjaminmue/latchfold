@@ -254,6 +254,15 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
+    /// Zustand für die Meldung eines gescheiterten Tests: wo was hängt und was `hdiutil` kennt.
+    private static func mountState(_ engine: VaultEngine, _ package: VaultPackage, _ erased: URL) -> String {
+        let listing = (try? ProcessCommandRunner().run(Command(executable: "/usr/bin/hdiutil", arguments: ["info"])).output) ?? "?"
+        let images = listing.split(separator: "\n").filter { $0.hasPrefix("image-path") || $0.hasPrefix("/dev/disk") }
+        return "folder mounted \(engine.isMounted(package)), image attached \(engine.images.isAttached(image: package.image)), "
+            + "folder exists \(FileManager.default.fileExists(atPath: package.folder.path)), "
+            + "erased mounted \(MountTable.isMountpoint(erased)), hdiutil: \(images.joined(separator: " | "))"
+    }
+
     /// "Volume löschen" im Finder oder im Festplattendienstprogramm: das System formatiert neu
     /// und hängt das leere Volume unter /Volumes ein. Sperren räumt das ab, und das nächste
     /// Entsperren öffnet nicht stillschweigend ein leeres Volume.
@@ -285,8 +294,10 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             #expect(MountTable.isMountpoint(erasedMountpoint) || engine.hasReplacedVolume(package),
                     "erased volume not mounted again after 20 s: mounted at folder \(engine.isMounted(package)), attached \(engine.isUnlocked(package))")
+            let beforeRelock = Self.mountState(engine, package, erasedMountpoint)
             try engine.relock(package: package)
-            #expect(!engine.isUnlocked(package) && !exists(folder) && !exists(URL(fileURLWithPath: "/Volumes/" + erased)))
+            #expect(!engine.isUnlocked(package) && !exists(folder) && !exists(erasedMountpoint),
+                    "before relock: \(beforeRelock); after: \(Self.mountState(engine, package, erasedMountpoint))")
 
             // Entsperren und Schutz aufheben verweigern, und danach ist alles wie vorher.
             #expect(throws: VaultError.volumeReplaced) { try engine.unlock(package: package, folderKey: vault.folderKey) }

@@ -34,7 +34,7 @@
   </picture>
 </p>
 
-**Status: first public version (0.1.0).** Downloads are on the [Releases](https://github.com/benjaminmue/latchfold/releases) page.
+**Status: early public version (0.1.1).** Downloads are on the [Releases](https://github.com/benjaminmue/latchfold/releases) page.
 
 ## Why
 

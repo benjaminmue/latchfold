@@ -21,9 +21,12 @@ jobs:
       # Needed to create the release. The token is handed to the last step only.
       contents: write
     steps:
+      # The build number is the number of commits (scripts/build-app.sh), and Sparkle offers an
+      # update only for a higher one. A shallow clone has one commit, so the whole history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Print the toolchain
         run: |

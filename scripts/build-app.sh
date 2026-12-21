@@ -76,6 +76,12 @@ if [[ $configuration == release ]]; then
 fi
 
 readonly VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+# Sparkle offers an update only for a higher build number. A shallow clone would count one
+# commit, so a build for distribution needs the whole history.
+if [[ $distribution == 1 && "$(git rev-parse --is-shallow-repository)" != false ]]; then
+    echo "error: a build for distribution needs the whole Git history for its build number (git fetch --unshallow)." >&2
+    exit 1
+fi
 readonly BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 if [[ $configuration == release ]]; then
     readonly APP="dist/release.noindex/LatchFold.app"

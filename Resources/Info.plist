@@ -7,7 +7,7 @@
     <key>CFBundleDisplayName</key><string>LatchFold</string>
     <key>CFBundleExecutable</key><string>LatchFold</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>0.1.1</string>
     <key>CFBundleVersion</key><string>BUILD_NUMBER</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>

@@ -290,9 +290,55 @@ private func expectNoSecretInArguments(_ commands: [Command]) {
         #expect(DiskutilImageTool.classify(CommandResult(exitCode: 1, errorOutput: "Failed to find disk")) == nil)
     }
 
+    /// "Volume failed to eject" gibt sich nach einem Augenblick: erneut versuchen, beim Anlegen
+    /// wie beim Aushängen.
+    @Test(arguments: [true, false])
+    func retriesAnEjectThatFailsForAMoment(whileCreating: Bool) throws {
+        let failures = Countdown(2)
+        let runner = ScriptedRunner { command in
+            if command.arguments.first == "eject", failures.take() {
+                return CommandResult(exitCode: 1, errorOutput: "Volume failed to eject")
+            }
+            return CommandResult(exitCode: 0, output: "/dev/disk77")
+        }
+        if whileCreating {
+            try create(with: runner)
+        } else {
+            try DiskutilImageTool(runner: runner).detach(mountpoint: mountpoint)
+        }
+        #expect(runner.commands.filter { $0.arguments.first == "eject" }.count == 3)
+    }
+
+    @Test func givesUpOnAnEjectThatKeepsFailing() {
+        let runner = ScriptedRunner { command in
+            if command.arguments.first == "eject" { return CommandResult(exitCode: 1, errorOutput: "Volume failed to eject") }
+            return CommandResult(exitCode: 0, output: "/dev/disk77")
+        }
+        #expect(throws: DiskImageError.commandFailed(tool: "diskutil", exitCode: 1, message: "Volume failed to eject")) {
+            try create(with: runner)
+        }
+        #expect(runner.commands.filter { $0.arguments.first == "eject" }.count == DiskutilImageTool.ejectAttempts)
+    }
+
     @Test func busyEjectIsReportedAsInUse() {
         let busy = ScriptedRunner { _ in CommandResult(exitCode: 1, errorOutput: "Unmount was dissented by PID 1") }
         #expect(throws: DiskImageError.inUse) { try DiskutilImageTool(runner: busy).detach(mountpoint: mountpoint) }
+    }
+}
+
+/// Zählt von `count` herunter: `take()` ist wahr, solange noch etwas übrig war.
+private final class Countdown: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count: Int
+
+    init(_ count: Int) { self.count = count }
+
+    func take() -> Bool {
+        lock.withLock {
+            guard count > 0 else { return false }
+            count -= 1
+            return true
+        }
     }
 }
 

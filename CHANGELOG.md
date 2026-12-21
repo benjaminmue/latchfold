@@ -2,6 +2,13 @@
 
 All notable changes to LatchFold are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.1
+
+### Fixed
+
+- Updates: 0.1.0 was built with build number 1, from a release checkout without history. Releases now count the whole history, so Sparkle sees every later version as newer. 0.1.0 installations get this update as usual.
+- Locking no longer stops when macOS refuses to eject a disk image for a moment ("Volume failed to eject"). LatchFold tries again for a few seconds.
+
 ## 0.1.0
 
 First release.
