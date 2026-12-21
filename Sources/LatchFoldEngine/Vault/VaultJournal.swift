@@ -19,7 +19,9 @@ struct JournalEntry: Codable, Equatable, Sendable {
         /// Die Kopie ist geprüft und vollständig. Nach einem Absturz wird fertiggestellt, ausser
         /// das Original hat sich seither geändert: dann verschwindet die Kopie, nicht das Original.
         case committed
-        /// Das Löschen des Originals hat begonnen. Ab hier wird nur noch zu Ende gelöscht.
+        /// Das Löschen des Originals kann begonnen haben. Nach einem Absturz wird zu Ende
+        /// gelöscht, beim Sperren aber nur, wenn alles, was vom Original noch da ist, genau so
+        /// im vermerkten Zustand steht. Sonst bleibt alles stehen, auch das Journal.
         case discarding
     }
 
@@ -36,8 +38,10 @@ struct JournalEntry: Codable, Equatable, Sendable {
     /// Wo das Image während des Vorgangs eingehängt ist.
     let mountpoint: String
     var phase: Phase
-    /// Nur beim Sperren, ab `committed`: Zustand des Originals unmittelbar vor dem Kopieren,
-    /// siehe `TreeFingerprint`. Gelöscht wird das Original nur, wenn es noch so aussieht.
+    /// Nur beim Sperren, ab `committed`: Prüfwert über den Zustand des Originals unmittelbar
+    /// vor dem Kopieren (`TreeFingerprint.digest`). Der Zustand selbst liegt neben dem Journal,
+    /// siehe `VaultJournal.fingerprint(of:)`. Gelöscht wird das Original nur, wenn es noch so
+    /// aussieht.
     var sourceFingerprint: Data?
 
     /// Alle Pfade folgen aus Vorgang und Paket. Ein Journal mit anderen Pfaden ist nicht von
@@ -147,8 +151,36 @@ struct VaultJournal: Sendable {
         try FileBlobStore(url: file(for: entry)).storeBlob(JSONEncoder().encode(Envelope(entry: payload, mac: mac)))
     }
 
+    /// Entfernt das Journal und den dazu abgelegten Zustand des Originals.
     func remove(_ entry: JournalEntry) throws {
         try FileManager.default.removeItem(at: file(for: entry))
+        try? FileManager.default.removeItem(at: fingerprintFile(for: entry))
+    }
+
+    /// Wo der Zustand des Originals liegt. Eine eigene Datei, weil sie mit der Zahl der
+    /// Einträge wächst: 32 Bytes je Datei und Ordner.
+    func fingerprintFile(for entry: JournalEntry) -> URL {
+        directory.appendingPathComponent("\(entry.id.uuidString).fingerprint")
+    }
+
+    /// Vor dem Journal schreiben, das den Prüfwert dazu nennt.
+    func storeFingerprint(_ fingerprint: TreeFingerprint, for entry: JournalEntry) throws {
+        try FileBlobStore(url: fingerprintFile(for: entry), maximumBytes: .max).storeBlob(fingerprint.encoded)
+    }
+
+    /// Der Zustand des Originals vor dem Kopieren. Authentifiziert über das Journal: die Datei
+    /// zählt nur, wenn ihr SHA-256 der im Journal vermerkte ist.
+    ///
+    /// Wirft `VaultError.journalUnauthenticated`, wenn sie fehlt oder nicht zum Journal passt.
+    func fingerprint(of entry: JournalEntry) throws -> TreeFingerprint {
+        let file = fingerprintFile(for: entry)
+        guard let data = try FileBlobStore(url: file, maximumBytes: .max).loadBlob(),
+              Data(SHA256.hash(data: data)) == entry.sourceFingerprint,
+              let fingerprint = TreeFingerprint(encoded: data)
+        else {
+            throw VaultError.journalUnauthenticated(file.path)
+        }
+        return fingerprint
     }
 
     /// Liest ein Journal. Wie jede Datei, die LatchFold wieder einliest, nur als gewöhnliche

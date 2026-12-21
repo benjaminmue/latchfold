@@ -15,8 +15,8 @@ extension VaultEngine {
     /// Original prüfen, aushängen, Header schreiben, und erst dann den Klartext löschen.
     /// Scheitert ein Schritt davor, bleibt der Ordner, wie er war.
     ///
-    /// Der Ordner darf sich währenddessen nicht ändern. Hält ein Programm darin etwas offen,
-    /// wirft der Vorgang `VaultError.sourceInUse`. Sieht der Ordner vor dem Löschen nicht mehr
+    /// Der Ordner darf sich währenddessen nicht ändern. Hält ein Programm darin etwas zum
+    /// Schreiben offen, wirft der Vorgang `VaultError.sourceInUse`. Wer nur liest, stört nicht. Sieht der Ordner vor dem Löschen nicht mehr
     /// aus wie vor dem Kopieren, wirft er `VaultError.sourceChanged`. In beiden Fällen bleibt
     /// der Ordner mit allem, was inzwischen darin steht, und es gibt kein Paket.
     ///
@@ -49,7 +49,7 @@ extension VaultEngine {
         where FileManager.default.fileExists(atPath: occupied) {
             throw VaultError.destinationExists(occupied)
         }
-        // Wer jetzt schon etwas offen hält, schriebe auch während des Sperrens weiter.
+        // Wer jetzt schon etwas zum Schreiben offen hält, schriebe auch während des Sperrens.
         let holders = openFiles(package.folder).processNames
         guard holders.isEmpty else {
             throw VaultError.sourceInUse(processNames: holders)

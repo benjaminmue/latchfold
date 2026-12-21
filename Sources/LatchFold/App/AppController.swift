@@ -51,6 +51,13 @@ final class AppController {
             do {
                 for report in try await service.start() {
                     Self.logFailure("recovered operation", detail: String(describing: report.outcome))
+                    // Der eine Ausgang, bei dem der Benutzer selbst etwas tun muss.
+                    if case .originalChanged(let original) = report.outcome {
+                        showAlert(
+                            title: loc("recovery.originalChanged.title"),
+                            text: loc("recovery.originalChanged.text", original)
+                        )
+                    }
                 }
             } catch {
                 showUnreadableConfiguration(error)

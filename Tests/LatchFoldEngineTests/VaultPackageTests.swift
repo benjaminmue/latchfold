@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LatchFoldCore
 import LatchFoldTestSupport
@@ -304,6 +305,43 @@ import Testing
             try journal.remove(entry)
             try #expect(journal.pendingFiles().isEmpty)
             #expect(throws: (any Error).self) { try journal.remove(entry) }
+        }
+    }
+
+    /// Der Zustand des Originals liegt in einer eigenen Datei neben dem Journal, zählt nicht
+    /// als offener Vorgang und verschwindet mit dem Journal. Gelesen wird er nur, wenn er zum
+    /// Prüfwert im Journal passt.
+    @Test func fingerprintIsStoredNextToTheJournalAndBoundToIt() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let journal = sandbox.journal
+            let fingerprint = try TreeFingerprint.scan(folder)
+            let entry = try sandbox.verifiedLock(of: VaultPackage(protecting: folder), original: folder)
+            try journal.write(entry)
+            let file = journal.fingerprintFile(for: entry)
+            #expect(file.lastPathComponent == "\(entry.id.uuidString).fingerprint")
+            #expect(try Data(contentsOf: file) == fingerprint.encoded)
+            #expect(try journal.fingerprint(of: entry) == fingerprint)
+            #expect(try journal.pendingFiles() == [journal.file(for: entry)])
+            #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
+
+            // Derselbe Vorgang mit einem anderen Prüfwert, und ein Vorgang ohne Prüfwert.
+            var other = entry
+            other.sourceFingerprint = Data(repeating: 7, count: 32)
+            var without = entry
+            without.sourceFingerprint = nil
+            for mismatch in [other, without] {
+                #expect(throws: VaultError.journalUnauthenticated(file.path)) { try journal.fingerprint(of: mismatch) }
+            }
+            // Eine Datei mit passendem Prüfwert, aber ohne die feste Form.
+            let malformed = Data("not a fingerprint".utf8)
+            try malformed.write(to: file)
+            other.sourceFingerprint = Data(SHA256.hash(data: malformed))
+            #expect(throws: VaultError.journalUnauthenticated(file.path)) { try journal.fingerprint(of: other) }
+
+            try journal.remove(entry)
+            #expect(!exists(file))
+            #expect(throws: VaultError.journalUnauthenticated(file.path)) { try journal.fingerprint(of: entry) }
         }
     }
 

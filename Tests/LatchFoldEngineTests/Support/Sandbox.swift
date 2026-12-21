@@ -33,12 +33,23 @@ struct Sandbox {
     func engine(
         images: any DiskImageTool = DiskImageTools.preferred(),
         space: any VolumeSpaceProviding = SystemVolumeSpace(),
-        openFiles: @escaping @Sendable (URL) -> OpenFilesReport = OpenFileScanner.scan(below:)
+        openFiles: @escaping @Sendable (URL) -> OpenFilesReport = OpenFileScanner.scanWriters(below:)
     ) -> VaultEngine {
         VaultEngine(
             images: images, journalDirectory: journalDirectory, journalKeys: journalKeys,
             space: space, openFiles: openFiles
         )
+    }
+
+    /// Journal eines Sperrens ab "geprüft", mit dem Zustand von `original` daneben abgelegt,
+    /// wie `VaultEngine.commit` es schreibt. Das Journal selbst schreibt der Aufrufer.
+    func verifiedLock(
+        of package: VaultPackage, phase: JournalEntry.Phase = .committed, original: URL
+    ) throws -> JournalEntry {
+        let fingerprint = try TreeFingerprint.scan(original)
+        let entry = JournalEntry(operation: .lock, package: package, phase: phase, sourceFingerprint: fingerprint.digest)
+        try journal.storeFingerprint(fingerprint, for: entry)
+        return entry
     }
 
     /// Ordner mit Inhalt, der die heiklen Fälle abdeckt: Unterordner, leerer Ordner, Umlaute,

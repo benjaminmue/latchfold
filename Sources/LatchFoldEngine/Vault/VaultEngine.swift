@@ -31,6 +31,11 @@ public enum RecoveryOutcome: Equatable, Sendable {
     case rolledBack
     /// Der Vorgang war geprüft und ist jetzt abgeschlossen.
     case completed
+    /// Ein Sperren endete, als das Löschen des Originals schon begonnen haben konnte, und das
+    /// Original wurde seither verändert. Gelöscht wurde nichts: die gesperrte Kopie ist
+    /// vollständig, das Original liegt am genannten, versteckten Pfad, das Journal bleibt.
+    /// Ist das Original von dort weg, schliesst der nächste Start den Vorgang ab.
+    case originalChanged(String)
     /// Die Wiederherstellung ist gescheitert. Das Journal bleibt für den nächsten Versuch.
     case failed(String)
 }
@@ -72,15 +77,17 @@ public struct VaultEngine: Sendable {
     ///     `HardwareConfigurationKeyStore` mit dem Zweck `journal`.
     ///   - folderIcon: Icon für das Volume eines neu gesperrten Ordners. `nil` lässt es weg,
     ///     Finder zeigt den entsperrten Ordner dann als Laufwerk.
-    ///   - openFiles: Welche Programme etwas unter einem Ordner offen halten. Gefragt wird vor
-    ///     dem Sperren und noch einmal unmittelbar vor dem Löschen des Originals.
+    ///   - openFiles: Welche Programme unter einem Ordner etwas zum Schreiben offen halten
+    ///     oder darin stehen. Gefragt wird vor dem Sperren und noch einmal unmittelbar vor dem
+    ///     Löschen des Originals. Wer nur liest, zählt nicht: was sich ändert, zeigt der
+    ///     Vergleich mit dem Zustand vor dem Kopieren.
     public init(
         images: any DiskImageTool,
         journalDirectory: URL,
         journalKeys: any ConfigurationKeyStore,
         space: any VolumeSpaceProviding = SystemVolumeSpace(),
         folderIcon: URL? = VaultEngine.systemFolderIcon,
-        openFiles: @escaping @Sendable (URL) -> OpenFilesReport = OpenFileScanner.scan(below:)
+        openFiles: @escaping @Sendable (URL) -> OpenFilesReport = OpenFileScanner.scanWriters(below:)
     ) {
         self.images = images
         self.space = space
@@ -96,7 +103,8 @@ public struct VaultEngine: Sendable {
     ///
     /// Ein Journal ohne gültigen Prüfwert, mit Pfaden, die LatchFold nicht so gewählt hätte,
     /// oder zu Ordnern, die nicht die Marke seines Vorgangs tragen, wird als gescheitert
-    /// gemeldet und bleibt liegen. Gelöscht wird dann nichts.
+    /// gemeldet und bleibt liegen. Gelöscht wird dann nichts. Dasselbe gilt für ein Sperren,
+    /// dessen Original verändert wurde, nachdem sein Löschen begonnen haben kann.
     public func recoverPendingOperations() throws -> [RecoveryReport] {
         try journal.pendingFiles().map { file in
             do {
@@ -133,6 +141,8 @@ public struct VaultEngine: Sendable {
                 return .completed
             } catch VaultError.sourceChanged, VaultError.sourceInUse {
                 return .rolledBack
+            } catch VaultError.originalChanged(let original) {
+                return .originalChanged(original)
             }
         }
     }
@@ -166,10 +176,13 @@ public struct VaultEngine: Sendable {
     /// Vermerkt die geprüfte Kopie im Journal und stellt fertig.
     ///
     /// - Parameter sourceFingerprint: Beim Sperren der Zustand des Originals vor dem Kopieren.
-    func commit(_ entry: JournalEntry, sourceFingerprint: Data? = nil, progress: ProgressHandler) throws {
+    func commit(_ entry: JournalEntry, sourceFingerprint: TreeFingerprint? = nil, progress: ProgressHandler) throws {
         var committed = entry
         committed.phase = .committed
-        committed.sourceFingerprint = sourceFingerprint
+        if let sourceFingerprint {
+            try journal.storeFingerprint(sourceFingerprint, for: entry)
+            committed.sourceFingerprint = sourceFingerprint.digest
+        }
         try journal.write(committed)
         try progress(.committed)
         try finalize(committed, progress: progress)
@@ -178,13 +191,13 @@ public struct VaultEngine: Sendable {
     /// Bringt die Kopie an ihren Ort und löscht das Original. Jeder Teil lässt sich wiederholen,
     /// deshalb dient dieselbe Funktion dem normalen Ablauf und der Wiederherstellung.
     ///
-    /// Beim Sperren wirft sie `VaultError.sourceChanged` oder `VaultError.sourceInUse`, wenn das
-    /// Original nicht mehr aussieht wie vor dem Kopieren oder ein Programm darin etwas offen
-    /// hält. Dann ist der Vorgang zurückgenommen: das Original steht an seinem Ort, das Paket
-    /// und das Journal sind weg.
+    /// Beim Sperren wirft sie, wenn das Original nicht mehr aussieht wie vor dem Kopieren oder
+    /// ein Programm darin schreibt, siehe `requireRecordedOriginal`.
     private func finalize(_ entry: JournalEntry, progress: ProgressHandler) throws {
         var entry = entry
-        if entry.phase == .committed {
+        // Bis zum Vermerk `discarding` ist vom Original sicher noch nichts gelöscht.
+        let untouched = entry.phase == .committed
+        if untouched {
             try publish(entry)
             try progress(.published)
             // Die Kopie soll auf der Disk liegen, bevor das Original verschwindet.
@@ -192,14 +205,19 @@ public struct VaultEngine: Sendable {
             if entry.operation == .lock {
                 try retireSource(of: entry)
             }
-            // Ab hier wird nur noch gelöscht. Ohne diesen Vermerk sähe ein halb gelöschtes
-            // Original nach einem Absturz wie ein verändertes aus, und die Kopie würde verworfen.
+            // Der Vermerk steht vor der letzten Prüfung, damit zwischen ihr und dem Löschen
+            // nichts mehr geschrieben wird. Nach einem Absturz heisst er: ein Teil des
+            // Originals kann schon fehlen, das allein ist keine Änderung.
             entry.phase = .discarding
             try journal.write(entry)
         }
         let files = FileManager.default
         if files.fileExists(atPath: entry.doomedURL.path) {
             try requirePublishedCopy(of: entry)
+            if entry.operation == .lock {
+                try requireRecordedOriginal(of: entry, untouched: untouched)
+            }
+            // Unmittelbar nach der Prüfung, ohne einen Schritt dazwischen.
             try files.removeItem(at: entry.doomedURL)
         }
         try progress(.sourceRemoved)
@@ -235,35 +253,60 @@ public struct VaultEngine: Sendable {
         }
     }
 
-    /// Letzte Prüfung vor dem Löschen des Klartexts, nur beim Sperren.
-    ///
-    /// Zwischen dem Vergleich der Kopie und diesem Punkt liegen Aushängen, Header und Journal.
-    /// Ein Programm, das in dieser Zeit in den Ordner schreibt, verlöre seine Daten, wenn der
-    /// Ordner jetzt einfach verschwände. Deshalb rückt er zuerst an einen versteckten Namen:
-    /// wer über den alten Pfad schreibt, bekommt einen Fehler. Dann muss er noch genau so
-    /// aussehen wie vor dem Kopieren, und kein Programm darf darin etwas offen halten, denn
-    /// ein offener Deskriptor schreibt auch nach dem Umbenennen weiter. Stimmt eines nicht,
-    /// kehrt der Ordner an seinen Ort zurück, das Paket verschwindet, und der Vorgang wirft.
+    /// Rückt das Original beim Sperren an einen versteckten Namen, bevor es geprüft und
+    /// gelöscht wird: wer danach über den alten Pfad schreibt, bekommt einen Fehler, statt in
+    /// einen Ordner zu schreiben, der gleich verschwindet.
     ///
     /// Liegt am Ort des Originals kein gewöhnlicher Ordner mehr, gibt es nichts zu löschen und
     /// nichts zu vergleichen. Das Paket ist dann die einzige Kopie und bleibt.
     private func retireSource(of entry: JournalEntry) throws {
-        let files = FileManager.default
         let retired = entry.retiredSourceURL
-        if !files.fileExists(atPath: retired.path) {
-            guard isPlainFolder(entry.sourceURL) else { return }
-            try files.moveItem(at: entry.sourceURL, to: retired)
-        }
-        let unchanged = (try? TreeFingerprint.scan(retired)) == entry.sourceFingerprint
-        let holders = openFiles(retired).processNames
-        guard !unchanged || !holders.isEmpty else { return }
+        guard !FileManager.default.fileExists(atPath: retired.path), isPlainFolder(entry.sourceURL) else { return }
+        try FileManager.default.moveItem(at: entry.sourceURL, to: retired)
+    }
 
-        // Liegt am alten Ort inzwischen etwas anderes, scheitert das Umbenennen. Dann bleibt
-        // alles stehen, auch das Journal, und der nächste Start versucht es erneut.
-        try files.moveItem(at: retired, to: entry.sourceURL)
-        try files.removeItem(at: entry.destinationURL)
+    /// Die eine Prüfung, nach der der Klartext gelöscht wird, im normalen Ablauf wie bei der
+    /// Wiederherstellung. Gelöscht wird nur, wenn
+    /// - am versteckten Namen derselbe Ordner liegt wie vor dem Kopieren (Volume und
+    ///   Dateinummer), kein Link und kein anderer Ordner,
+    /// - jeder Eintrag darin genau so im vermerkten Zustand steht, siehe `TreeFingerprint`,
+    /// - und kein Programm darin etwas zum Schreiben offen hält, denn ein offener Deskriptor
+    ///   schreibt auch nach dem Umbenennen weiter. Wer nur liest, hält nichts auf.
+    ///
+    /// `untouched` heisst: dieser Lauf hat noch nichts gelöscht, es darf also auch nichts
+    /// fehlen. Stimmt dann etwas nicht, kehrt der Ordner an seinen Ort zurück, das Paket
+    /// verschwindet, und der Vorgang wirft `sourceChanged` oder `sourceInUse`.
+    ///
+    /// Sonst war das Löschen schon im Gang, als die App endete. Fehlen darf dann etwas, aber
+    /// was noch da ist, muss vermerkt sein. Stimmt das nicht, wirft der Vorgang
+    /// `originalChanged`: nichts wird gelöscht, Paket, Original und Journal bleiben. Zurück an
+    /// seinen Ort kann das Original dann nicht mehr, es ist womöglich nicht mehr vollständig.
+    ///
+    /// Was bleibt: zwischen dieser Prüfung und dem Löschen liegen Millisekunden. Ein Programm,
+    /// das genau dann über den versteckten Namen eine Datei öffnet oder in eine eingeblendete
+    /// Datei schreibt, verliert, was es schreibt. Einen Ordnerbaum kann ein Programm ohne
+    /// Sonderrechte nicht für andere sperren.
+    private func requireRecordedOriginal(of entry: JournalEntry, untouched: Bool) throws {
+        let retired = entry.retiredSourceURL
+        let recorded = try journal.fingerprint(of: entry)
+        let holders = openFiles(retired).processNames
+        let present = try? TreeFingerprint.scan(retired)
+        let asRecorded = present.map { untouched ? $0 == recorded : recorded.covers($0) } ?? false
+        if asRecorded, holders.isEmpty { return }
+        guard untouched else {
+            throw VaultError.originalChanged(retired.path)
+        }
+
+        // Zurück auf `committed`: endet die App mitten im Zurücknehmen, prüft der nächste Start
+        // wieder streng. Liegt am alten Ort inzwischen etwas anderes, scheitert das
+        // Umbenennen. Dann bleibt alles stehen, auch das Journal.
+        var reopened = entry
+        reopened.phase = .committed
+        try journal.write(reopened)
+        try FileManager.default.moveItem(at: retired, to: entry.sourceURL)
+        try FileManager.default.removeItem(at: entry.destinationURL)
         try journal.remove(entry)
-        throw unchanged ? VaultError.sourceInUse(processNames: holders) : VaultError.sourceChanged
+        throw asRecorded ? VaultError.sourceInUse(processNames: holders) : VaultError.sourceChanged
     }
 
     /// Ein gewöhnlicher Ordner: kein symbolischer Link und kein eingehängtes Volume, also auch
@@ -301,11 +344,12 @@ public struct VaultEngine: Sendable {
     }
 
     /// Vergleicht Dateizahl, Grössen und SHA-256 jeder Datei. Was nur zum Volume gehört,
-    /// zählt nicht mit.
+    /// zählt nicht mit, Finders `.DS_Store` auch nicht: schreibt Finder sie zwischen Kopieren
+    /// und Vergleich neu, ist die Kopie deshalb nicht falsch.
     func verify(copy: URL, against original: URL) throws {
         let expected = try TreeManifest.scan(original, hashing: true, ignoring: VolumeRoot.systemNames)
         let actual = try TreeManifest.scan(copy, hashing: true, ignoring: VolumeRoot.systemNames)
-        if let path = expected.firstDifference(from: actual) {
+        if let path = expected.withoutViewMetadata.firstDifference(from: actual.withoutViewMetadata) {
             throw VaultError.verificationFailed(relativePath: path)
         }
     }

@@ -430,12 +430,33 @@ import Testing
     }
 }
 
+@Suite struct TreeManifestViewMetadataTests {
+    /// Nur Dateien namens `.DS_Store` fallen weg, an jeder Stelle des Baums.
+    @Test func leavesOutOnlyFilesNamedLikeFinderViewMetadata() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let before = try TreeManifest.scan(folder, hashing: true)
+            #expect(before.withoutViewMetadata == before)
+            try Data("view".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+            try Data("view".utf8).write(to: folder.appendingPathComponent("sub/deep/.DS_Store"))
+            let withStores = try TreeManifest.scan(folder, hashing: true)
+            #expect(withStores != before && withStores.withoutViewMetadata == before)
+
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent("empty/.DS_Store"), withIntermediateDirectories: false)
+            try Data("x".utf8).write(to: folder.appendingPathComponent("empty/.DS_Store/x.txt"))
+            try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("sub/.DS_Store").path, withDestinationPath: "b.bin")
+            let odd = try TreeManifest.scan(folder, hashing: true).withoutViewMetadata
+            #expect(Set(odd.entries.keys).subtracting(before.entries.keys) == ["empty/.DS_Store", "empty/.DS_Store/x.txt", "sub/.DS_Store"])
+        }
+    }
+}
+
 @Suite struct TreeFingerprintTests {
     @Test func unchangedTreeHasTheSameValue() throws {
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let first = try TreeFingerprint.scan(folder)
-            #expect(first.count == 32)
+            #expect(first.digest.count == 32)
             // Lesen ändert nichts: weder ein Verzeichnis mit Inhalt noch das Kopieren.
             _ = try TreeManifest.scan(folder, hashing: true)
             try FileManager.default.copyItem(at: folder, to: sandbox.url("copy"))
@@ -470,8 +491,134 @@ import Testing
         try withSandbox { sandbox in
             try FileManager.default.createDirectory(at: sandbox.url("empty"), withIntermediateDirectories: false)
             let empty = try TreeFingerprint.scan(sandbox.url("empty"))
-            #expect(empty == Data(SHA256.hash(data: Data())))
+            #expect(empty.entries.isEmpty)
             #expect(try TreeFingerprint.scan(sandbox.makeFolder()) != empty)
+        }
+    }
+
+    /// Finders `.DS_Store` zählt nicht, an keiner Stelle des Baums: weder angelegt noch
+    /// überschrieben, ersetzt oder gelöscht. Finder schreibt sie, sobald ein Fenster offen ist.
+    @Test func finderViewMetadataDoesNotCount() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let first = try TreeFingerprint.scan(folder)
+            let stores = [".DS_Store", "sub/.DS_Store", "sub/deep/.DS_Store", "empty/.DS_Store"]
+                .map { folder.appendingPathComponent($0) }
+            for store in stores {
+                try Data("view".utf8).write(to: store)
+            }
+            #expect(try TreeFingerprint.scan(folder) == first)
+            let handle = try FileHandle(forWritingTo: stores[0])
+            try handle.write(contentsOf: Data("another view".utf8))
+            try handle.close()
+            try Data("replaced".utf8).write(to: stores[1], options: .atomic)
+            #expect(try TreeFingerprint.scan(folder) == first)
+            for store in stores {
+                try FileManager.default.removeItem(at: store)
+            }
+            #expect(try TreeFingerprint.scan(folder) == first)
+        }
+    }
+
+    /// Nur die Datei dieses Namens ist ausgenommen. Ein Ordner oder ein Link, der so heisst,
+    /// ist keine Ansicht von Finder und zählt wie alles andere, mit allem darin.
+    @Test func onlyAFileNamedLikeFinderViewMetadataIsLeftOut() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let first = try TreeFingerprint.scan(folder)
+            let directory = folder.appendingPathComponent("sub/.DS_Store")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let withDirectory = try TreeFingerprint.scan(folder)
+            #expect(withDirectory != first)
+            try Data("hidden here".utf8).write(to: directory.appendingPathComponent("data.txt"))
+            #expect(try TreeFingerprint.scan(folder) != withDirectory)
+            try FileManager.default.removeItem(at: directory)
+            #expect(try TreeFingerprint.scan(folder) == first)
+            try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent(".DS_Store").path, withDestinationPath: "a.txt")
+            #expect(try TreeFingerprint.scan(folder) != first)
+        }
+    }
+
+    /// Ein erweitertes Attribut an einem Unterordner, etwa ein Etikett aus Finder, zählt: mit
+    /// Namen, Wert und Länge.
+    @Test func attributesOfFoldersCount() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let sub = folder.appendingPathComponent("sub").path
+            var seen = [try TreeFingerprint.scan(folder)]
+            for (name, value) in [("ch.bebamu.one", "a"), ("ch.bebamu.one", "b"), ("ch.bebamu.one", ""), ("ch.bebamu.two", "")] {
+                let bytes = Array(value.utf8)
+                #expect(setxattr(sub, name, bytes, bytes.count, 0, 0) == 0)
+                let next = try TreeFingerprint.scan(folder)
+                #expect(!seen.contains(next), "\(name)=\(value)")
+                seen.append(next)
+            }
+            #expect(removexattr(sub, "ch.bebamu.one", 0) == 0 && removexattr(sub, "ch.bebamu.two", 0) == 0)
+            #expect(try TreeFingerprint.scan(folder) == seen[0])
+        }
+    }
+
+    /// `covers`: was noch da ist, steht genau so im vermerkten Zustand. Fehlen darf etwas,
+    /// dazukommen oder sich ändern darf nichts, und es muss derselbe Ordner sein.
+    @Test func coversWhatIsLeftOfTheSameFolder() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let recorded = try TreeFingerprint.scan(folder)
+            #expect(recorded.covers(recorded))
+
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("sub"))
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("leer.txt"))
+            let partial = try TreeFingerprint.scan(folder)
+            #expect(partial != recorded && recorded.covers(partial) && !partial.covers(recorded))
+
+            try FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let other = try TreeFingerprint.scan(folder)
+            #expect(other.entries.isEmpty && !recorded.covers(other))
+        }
+    }
+
+    @Test(arguments: SourceChange.allCases)
+    func changedTreeIsNotCovered(change: SourceChange) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let recorded = try TreeFingerprint.scan(folder)
+            try change.apply(to: folder)
+            // Nur was verschwindet, sieht aus wie ein unterbrochenes Löschen.
+            #expect(try recorded.covers(TreeFingerprint.scan(folder)) == (change == .delete))
+        }
+    }
+
+    /// Die Ablage hat eine feste Form und führt zum selben Wert zurück.
+    @Test func encodingRoundTrip() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let fingerprint = try TreeFingerprint.scan(folder)
+            let encoded = fingerprint.encoded
+            #expect(encoded.count == 6 + 16 + 32 * fingerprint.entries.count)
+            #expect(fingerprint.entries.count == 10)
+            #expect(TreeFingerprint(encoded: encoded) == fingerprint)
+            #expect(try TreeFingerprint.scan(folder).encoded == encoded)
+            #expect(fingerprint.digest == Data(SHA256.hash(data: encoded)))
+
+            try FileManager.default.createDirectory(at: sandbox.url("empty"), withIntermediateDirectories: false)
+            let empty = try TreeFingerprint.scan(sandbox.url("empty"))
+            #expect(empty.encoded.count == 22 && TreeFingerprint(encoded: empty.encoded) == empty)
+
+            var otherMagic = encoded
+            otherMagic[0] ^= 1
+            for damaged in [Data(), Data(encoded.prefix(21)), Data(encoded.dropLast()), encoded + Data([0]), otherMagic] {
+                #expect(TreeFingerprint(encoded: damaged) == nil, "\(damaged.count) bytes")
+            }
+        }
+    }
+
+    /// Ein Ordner, dessen Attribute sich nicht lesen lassen, hat keinen Wert.
+    @Test func unreadableEntryThrows() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.appendingPathComponent("sub").path)
+            #expect(throws: (any Error).self) { try TreeFingerprint.scan(folder) }
         }
     }
 

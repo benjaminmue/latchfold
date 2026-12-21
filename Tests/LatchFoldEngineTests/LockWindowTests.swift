@@ -14,6 +14,8 @@ enum SourceChange: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case rename
     case permissions
     case emptyFolderFilled
+    case folderPermissions
+    case folderAttribute
 
     var testDescription: String { rawValue }
 
@@ -47,6 +49,14 @@ enum SourceChange: String, CaseIterable, Sendable, CustomTestStringConvertible {
             try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
         case .emptyFolderFilled:
             try Data("late".utf8).write(to: folder.appendingPathComponent("empty/late.txt"))
+        case .folderPermissions:
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.appendingPathComponent("sub").path)
+        case .folderAttribute:
+            // Wie ein Etikett, das Finder an einen Unterordner hängt.
+            let value = Array("late".utf8)
+            guard setxattr(folder.appendingPathComponent("sub/deep").path, "ch.bebamu.test", value, value.count, 0, 0) == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
         }
     }
 }
@@ -240,13 +250,17 @@ final class LineAppender: @unchecked Sendable {
         }
     }
 
-    /// Hält schon vor dem Sperren ein Programm etwas offen, beginnt der Vorgang gar nicht.
-    @Test func openFileBeforeLockingIsRefusedEarly() throws {
+    /// Hält schon vor dem Sperren ein Programm etwas zum Schreiben offen, beginnt der Vorgang
+    /// gar nicht.
+    @Test(arguments: [O_WRONLY, O_RDWR, O_WRONLY | O_APPEND])
+    func fileOpenForWritingBeforeLockingIsRefusedEarly(flags: Int32) throws {
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let original = try contents(of: folder)
             let vault = try TestVault.shared.get()
-            let handle = try FileHandle(forReadingFrom: folder.appendingPathComponent("sub/b.bin"))
+            let descriptor = open(folder.appendingPathComponent("sub/b.bin").path, flags)
+            #expect(descriptor >= 0)
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             defer { try? handle.close() }
             let recorder = StepRecorder()
 
@@ -257,6 +271,111 @@ final class LineAppender: @unchecked Sendable {
             }
             #expect(recorder.steps.isEmpty)
             try expectRolledBack(sandbox, folder: folder, content: original)
+        }
+    }
+
+    /// Wer nur liest, hält das Sperren nicht auf: Spotlight, die Vorschau und Finder öffnen
+    /// Dateien und Ordner zum Lesen, sobald sie den Ordner sehen. Die Deskriptoren bleiben hier
+    /// vom ersten bis zum letzten Schritt offen, auf einer Datei, einem Ordner und der Wurzel.
+    @Test func readersDoNotStopTheLock() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+            let readers = ["a.txt", "sub/b.bin", "sub", ""].map { open(folder.appendingPathComponent($0).path, O_RDONLY) }
+            defer { readers.forEach { close($0) } }
+            #expect(readers.allSatisfy { $0 >= 0 })
+            // Gegenprobe: für die automatische Sperre gilt der Ordner damit als in Gebrauch.
+            #expect(OpenFileScanner.scan(below: folder).hasOpenFiles)
+
+            let engine = sandbox.engine()
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                // Auch gelesen wird währenddessen, das ändert nichts am Ordner.
+                var byte: UInt8 = 0
+                #expect(pread(readers[0], &byte, 1, 0) == 1, "\(reached)")
+            }
+            #expect(!exists(folder) && !exists(sandbox.url(".Tax 2026.latchfold-original")) && package.isComplete)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
+            try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            #expect(try contents(of: folder) == original)
+        }
+    }
+
+    /// Finder schreibt seine `.DS_Store`, solange ein Fenster des Ordners offen ist, auch
+    /// mitten im Sperren. Das ist keine Änderung am Inhalt und nimmt das Sperren nicht zurück.
+    /// Die Dateien verschwinden mit dem Original wie alles andere.
+    @Test(arguments: LockWindowTests.window)
+    func finderViewMetadataWrittenDuringTheWindowDoesNotStopTheLock(step: VaultStep) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let existing = folder.appendingPathComponent("sub/.DS_Store")
+            let doomed = folder.appendingPathComponent("empty/.DS_Store")
+            try Data("view before".utf8).write(to: existing)
+            try Data("view before".utf8).write(to: doomed)
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+
+            let engine = sandbox.engine()
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                guard reached == step else { return }
+                // Am alten Ort, solange der Ordner dort steht, danach am versteckten.
+                let place = exists(folder) ? folder : sandbox.url(".Tax 2026.latchfold-original")
+                try Data("new view".utf8).write(to: place.appendingPathComponent(".DS_Store"))
+                try Data("new view".utf8).write(to: place.appendingPathComponent("sub/deep/.DS_Store"), options: .atomic)
+                let handle = try FileHandle(forWritingTo: place.appendingPathComponent("sub/.DS_Store"))
+                try handle.write(contentsOf: Data("VIEW".utf8))
+                try handle.close()
+                try FileManager.default.removeItem(at: place.appendingPathComponent("empty/.DS_Store"))
+            }
+            let names = try FileManager.default.contentsOfDirectory(atPath: sandbox.root.path).sorted()
+            #expect(names == ["Tax 2026.latchfold", "journal"])
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
+            // In der Kopie steht der Ordner, wie er vor dem Kopieren war.
+            try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            #expect(try contents(of: folder) == original)
+        }
+    }
+
+    /// Dasselbe zwischen Kopieren und Vergleich: die Kopie hält dann die ältere `.DS_Store`
+    /// oder keine, und gilt trotzdem als richtig.
+    @Test func finderViewMetadataWrittenDuringTheCopyDoesNotStopTheLock() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            try Data("view before".utf8).write(to: folder.appendingPathComponent("sub/.DS_Store"))
+            try Data("view before".utf8).write(to: folder.appendingPathComponent("empty/.DS_Store"))
+            let original = try contents(of: folder)
+            let vault = try TestVault.shared.get()
+
+            let engine = sandbox.engine()
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                guard reached == .contentCopied else { return }
+                try Data("new view".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+                try Data("another view".utf8).write(to: folder.appendingPathComponent("sub/.DS_Store"), options: .atomic)
+                try FileManager.default.removeItem(at: folder.appendingPathComponent("empty/.DS_Store"))
+            }
+            #expect(!exists(folder) && package.isComplete)
+            try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            #expect(try contents(of: folder) == original)
+            #expect(original.withoutViewMetadata.entries.count == original.entries.count - 2)
+        }
+    }
+
+    /// Gegenprobe im selben Ablauf: neben der `.DS_Store` ändert sich auch eine echte Datei.
+    /// Dann bleibt der Ordner.
+    @Test func realChangeNextToFinderViewMetadataKeepsTheFolder() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let vault = try TestVault.shared.get()
+            var afterChange: TreeManifest?
+            #expect(throws: VaultError.sourceChanged) {
+                try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                    guard reached == .headerWritten else { return }
+                    try Data("new view".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+                    try SourceChange.rewriteInPlace.apply(to: folder)
+                    afterChange = try contents(of: folder)
+                }
+            }
+            try expectRolledBack(sandbox, folder: folder, content: try #require(afterChange))
         }
     }
 
@@ -447,6 +566,256 @@ final class LineAppender: @unchecked Sendable {
             try engine.unlock(package: package, folderKey: vault.folderKey)
             #expect(try contents(of: folder) == original)
             try engine.relock(package: package)
+        }
+    }
+
+    // MARK: - Absturz, nachdem das Löschen begonnen haben kann
+
+    /// Der Zustand nach einem Absturz unmittelbar nach dem Vermerk "wird gelöscht": das Original
+    /// liegt am versteckten Namen, das Paket an seinem Ort, gelöscht ist noch nichts.
+    private func crashedWhileDiscarding(_ sandbox: Sandbox, folder: URL) throws -> JournalEntry {
+        let plan = try crashedLock(sandbox, folder: folder, at: .published)
+        var entry = try sandbox.journal.read(sandbox.journal.file(for: plan.entry))
+        #expect(entry.phase == .committed)
+        try FileManager.default.moveItem(at: folder, to: entry.retiredSourceURL)
+        entry.phase = .discarding
+        try sandbox.journal.write(entry)
+        return entry
+    }
+
+    /// Nichts wurde gelöscht: das Original liegt mit genau diesem Inhalt am versteckten Namen,
+    /// das Paket ist vollständig, das Journal bleibt, und ein weiterer Start ändert daran nichts.
+    private func expectNothingDeleted(
+        _ sandbox: Sandbox, _ entry: JournalEntry, content: TreeManifest, engine: VaultEngine? = nil
+    ) throws {
+        let journalFile = sandbox.journal.file(for: entry)
+        let changed = [RecoveryReport(journal: journalFile, outcome: .originalChanged(entry.retiredSourceURL.path))]
+        for _ in 1 ... 2 {
+            #expect(try (engine ?? sandbox.engine()).recoverPendingOperations() == changed)
+            #expect(try contents(of: entry.retiredSourceURL) == content)
+            #expect(VaultPackage(directory: entry.destinationURL).isComplete)
+            #expect(exists(journalFile) && exists(sandbox.journal.fingerprintFile(for: entry)))
+            #expect(!exists(entry.sourceURL))
+        }
+    }
+
+    /// Das Paket steht allein da und enthält, was gesperrt wurde.
+    private func expectCompleted(_ sandbox: Sandbox, folder: URL, original: TreeManifest) throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: sandbox.root.path).sorted()
+        #expect(names == ["Tax 2026.latchfold", "journal"])
+        try #expect(FileManager.default.contentsOfDirectory(atPath: sandbox.journalDirectory.path).isEmpty)
+        let vault = try TestVault.shared.get()
+        let engine = sandbox.engine()
+        try engine.removeProtection(package: VaultPackage(protecting: folder), folderKey: vault.folderKey)
+        #expect(try contents(of: folder) == original)
+    }
+
+    /// Unverändert wird zu Ende gelöscht, auch wenn noch gar nichts fehlt.
+    @Test func crashBeforeTheFirstDeletionCompletes() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(journal: sandbox.journal.file(for: entry), outcome: .completed),
+            ])
+            try expectCompleted(sandbox, folder: folder, original: original)
+        }
+    }
+
+    /// Zwischen Absturz und nächstem Start ändert sich das zur Seite gerückte Original. Was
+    /// dazukam oder geschrieben wurde, steht nicht in der Kopie: es wird nichts gelöscht. Nur
+    /// ein Eintrag, der bloss fehlt, sieht aus wie das unterbrochene Löschen selbst.
+    @Test(arguments: SourceChange.allCases)
+    func changeAfterACrashWhileDiscardingDeletesNothing(change: SourceChange) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            try change.apply(to: entry.retiredSourceURL)
+            if change == .delete {
+                #expect(try sandbox.engine().recoverPendingOperations() == [
+                    RecoveryReport(journal: sandbox.journal.file(for: entry), outcome: .completed),
+                ])
+                try expectCompleted(sandbox, folder: folder, original: original)
+            } else {
+                try expectNothingDeleted(sandbox, entry, content: try contents(of: entry.retiredSourceURL))
+            }
+        }
+    }
+
+    /// Am versteckten Namen liegt nicht mehr der Ordner, der kopiert wurde: ein anderer Ordner,
+    /// auch einer mit gleichem Inhalt, oder ein Link auf einen fremden Ordner. Er bleibt.
+    @Test(arguments: ["other folder", "copy with the same content", "link"])
+    func replacedOriginalIsNotDeleted(replacement: String) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            let retired = entry.retiredSourceURL
+            let files = FileManager.default
+            let aside = sandbox.url("moved away")
+            try files.moveItem(at: retired, to: aside)
+            switch replacement {
+            case "other folder":
+                try files.createDirectory(at: retired, withIntermediateDirectories: false)
+                try Data("precious".utf8).write(to: retired.appendingPathComponent("precious.txt"))
+            case "copy with the same content":
+                try files.copyItem(at: aside, to: retired)
+            default:
+                try files.createSymbolicLink(at: retired, withDestinationURL: aside)
+            }
+            let planted = try contents(of: retired)
+            let asideBefore = try contents(of: aside)
+
+            let journalFile = sandbox.journal.file(for: entry)
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(journal: journalFile, outcome: .originalChanged(retired.path)),
+            ])
+            #expect(try contents(of: retired) == planted)
+            #expect(try contents(of: aside) == asideBefore)
+            #expect(VaultPackage(directory: entry.destinationURL).isComplete && exists(journalFile))
+            if replacement == "link" {
+                #expect(try files.destinationOfSymbolicLink(atPath: retired.path) == aside.path)
+            }
+        }
+    }
+
+    /// Ein Teil des Originals ist schon gelöscht, und in dem, was übrig ist, wurde eine Datei
+    /// geändert. Es wird nicht weiter gelöscht.
+    @Test func partlyDeletedAndChangedOriginalIsKept() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            let retired = entry.retiredSourceURL
+            try FileManager.default.removeItem(at: retired.appendingPathComponent("sub"))
+            try FileManager.default.removeItem(at: retired.appendingPathComponent("leer.txt"))
+            try SourceChange.append.apply(to: retired)
+            try expectNothingDeleted(sandbox, entry, content: try contents(of: retired))
+        }
+    }
+
+    /// Hält beim nächsten Start ein Programm im Original etwas zum Schreiben offen, wird
+    /// ebenfalls nichts gelöscht, auch wenn noch alles aussieht wie vermerkt. Danach gelingt es.
+    @Test func writerAfterACrashWhileDiscardingDeletesNothing() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            let handle = try FileHandle(forWritingTo: entry.retiredSourceURL.appendingPathComponent("a.txt"))
+            try expectNothingDeleted(sandbox, entry, content: original)
+            try handle.close()
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(journal: sandbox.journal.file(for: entry), outcome: .completed),
+            ])
+            try expectCompleted(sandbox, folder: folder, original: original)
+        }
+    }
+
+    /// Der Ausweg, den die App dem Benutzer nennt: liegt das veränderte Original nicht mehr am
+    /// versteckten Namen, schliesst der nächste Start den Vorgang ab. Das Paket bleibt.
+    @Test func movingTheChangedOriginalAwayClosesTheOperation() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            try SourceChange.newFile.apply(to: entry.retiredSourceURL)
+            let changed = try contents(of: entry.retiredSourceURL)
+            try expectNothingDeleted(sandbox, entry, content: changed)
+
+            let rescued = sandbox.root.deletingLastPathComponent()
+                .appendingPathComponent(Sandbox.namePrefix + "rescued-" + UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: rescued) }
+            try FileManager.default.moveItem(at: entry.retiredSourceURL, to: rescued)
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(journal: sandbox.journal.file(for: entry), outcome: .completed),
+            ])
+            #expect(try contents(of: rescued) == changed)
+            try expectCompleted(sandbox, folder: folder, original: original)
+        }
+    }
+
+    /// Ohne den abgelegten Zustand des Originals, oder mit einem, der nicht zum Journal passt,
+    /// wird nichts gelöscht: weder beim nächsten Start noch im laufenden Vorgang.
+    @Test(arguments: ["missing", "changed", "foreign", "truncated"])
+    func originalIsKeptWithoutItsRecordedState(damage: String) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let original = try contents(of: folder)
+            let entry = try crashedWhileDiscarding(sandbox, folder: folder)
+            let file = sandbox.journal.fingerprintFile(for: entry)
+            let genuine = try Data(contentsOf: file)
+            switch damage {
+            case "missing": try FileManager.default.removeItem(at: file)
+            case "changed": try (genuine.dropLast() + Data([genuine.last! ^ 1])).write(to: file)
+            case "foreign": try TreeFingerprint.scan(sandbox.root).encoded.write(to: file)
+            default: try genuine.dropLast(32).write(to: file)
+            }
+
+            let journalFile = sandbox.journal.file(for: entry)
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(
+                    journal: journalFile, outcome: .failed(String(describing: VaultError.journalUnauthenticated(file.path)))
+                ),
+            ])
+            #expect(try contents(of: entry.retiredSourceURL) == original)
+            #expect(VaultPackage(directory: entry.destinationURL).isComplete && exists(journalFile))
+
+            try genuine.write(to: file)
+            #expect(try sandbox.engine().recoverPendingOperations() == [RecoveryReport(journal: journalFile, outcome: .completed)])
+            try expectCompleted(sandbox, folder: folder, original: original)
+        }
+    }
+
+    /// Endet die App mitten im Zurücknehmen, steht das Journal wieder auf "geprüft": der nächste
+    /// Start prüft streng und nimmt den Vorgang zu Ende zurück, statt das Paket stehen zu lassen.
+    @Test func rollbackIsRecordedBeforeItStarts() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let plan = try crashedLock(sandbox, folder: folder, at: .published)
+            let journalFile = sandbox.journal.file(for: plan.entry)
+            let retired = plan.entry.retiredSourceURL
+            try SourceChange.newFile.apply(to: folder)
+            let changed = try contents(of: folder)
+            // Der alte Ort wird belegt, sobald das Original zur Seite gerückt ist: das
+            // Zurücknehmen bleibt damit genau nach seinem Vermerk stehen.
+            let engine = sandbox.engine(openFiles: { url in
+                if url.path == retired.path {
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                }
+                return OpenFilesReport(processNames: [])
+            })
+            guard case .failed = try engine.recoverPendingOperations().first?.outcome else {
+                Issue.record("expected the rollback to stop")
+                return
+            }
+            #expect(try sandbox.journal.read(journalFile).phase == .committed)
+            #expect(try contents(of: retired) == changed)
+
+            try FileManager.default.removeItem(at: folder)
+            #expect(try sandbox.engine().recoverPendingOperations() == [
+                RecoveryReport(journal: journalFile, outcome: .rolledBack),
+            ])
+            try expectRolledBack(sandbox, folder: folder, content: changed)
+        }
+    }
+
+    /// Die letzte Prüfung und das Löschen folgen unmittelbar aufeinander: der Vermerk "wird
+    /// gelöscht" ist geschrieben, bevor nach offenen Dateien gefragt und verglichen wird.
+    @Test func lastCheckComesAfterTheLastJournalWrite() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let vault = try TestVault.shared.get()
+            let retired = sandbox.url(".Tax 2026.latchfold-original")
+            let journal = sandbox.journal
+            let phases = Recorded<JournalEntry.Phase>()
+            let engine = sandbox.engine(openFiles: { url in
+                if url.path == retired.path, let file = try? journal.pendingFiles().first, let entry = try? journal.read(file) {
+                    phases.append(entry.phase)
+                }
+                return OpenFilesReport(processNames: [])
+            })
+            try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            #expect(phases.value == [.discarding])
         }
     }
 }

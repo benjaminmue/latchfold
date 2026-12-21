@@ -1240,10 +1240,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             let folder = try sandbox.makeFolder()
             let before = try contents(of: folder)
             let journal = sandbox.journal
-            let entry = JournalEntry(
-                operation: .lock, package: VaultPackage(protecting: folder),
-                phase: .committed, sourceFingerprint: try TreeFingerprint.scan(folder)
-            )
+            let entry = try sandbox.verifiedLock(of: VaultPackage(protecting: folder), original: folder)
             try journal.write(entry)
 
             let reports = try sandbox.engine().recoverPendingOperations()
@@ -1266,9 +1263,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             let before = try contents(of: victim)
             let fake = VaultPackage(protecting: victim)
             let journal = sandbox.journal
-            let entry = JournalEntry(
-                operation: .lock, package: fake, phase: .committed, sourceFingerprint: try TreeFingerprint.scan(victim)
-            )
+            let entry = try sandbox.verifiedLock(of: fake, original: victim)
             try journal.write(entry)
             let file = journal.file(for: entry)
             let refused = [

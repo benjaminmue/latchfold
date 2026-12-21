@@ -119,10 +119,7 @@ enum Forgery: String, CaseIterable, Sendable, CustomTestStringConvertible {
             let (package, _, _) = try lockedFolder(sandbox)
             let before = try plantDirectory(at: package.folder)
             for phase in [JournalEntry.Phase.committed, .discarding] {
-                let entry = JournalEntry(
-                    operation: .lock, package: package, phase: phase,
-                    sourceFingerprint: try TreeFingerprint.scan(package.folder)
-                )
+                let entry = try sandbox.verifiedLock(of: package, phase: phase, original: package.folder)
                 try OperationMarker.set(entry.marker, on: package.url)
                 let file = try forgery.plant(entry, in: sandbox)
 
@@ -261,10 +258,7 @@ enum Forgery: String, CaseIterable, Sendable, CustomTestStringConvertible {
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let original = try contents(of: folder)
-            let entry = JournalEntry(
-                operation: .lock, package: VaultPackage(protecting: folder),
-                phase: .committed, sourceFingerprint: try TreeFingerprint.scan(folder)
-            )
+            let entry = try sandbox.verifiedLock(of: VaultPackage(protecting: folder), original: folder)
             try sandbox.journal.write(entry)
             let file = sandbox.journal.file(for: entry)
             let staged = VaultPackage(directory: entry.stagingURL)
@@ -327,10 +321,7 @@ enum Forgery: String, CaseIterable, Sendable, CustomTestStringConvertible {
         try withSandbox { sandbox in
             let (package, _, _) = try lockedFolder(sandbox)
             let before = try plantDirectory(at: package.folder)
-            let entry = JournalEntry(
-                operation: .lock, package: package, phase: phase,
-                sourceFingerprint: try TreeFingerprint.scan(package.folder)
-            )
+            let entry = try sandbox.verifiedLock(of: package, phase: phase, original: package.folder)
             try sandbox.journal.write(entry)
             let file = sandbox.journal.file(for: entry)
             if phase == .discarding {

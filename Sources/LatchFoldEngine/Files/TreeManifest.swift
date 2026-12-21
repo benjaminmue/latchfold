@@ -75,6 +75,15 @@ struct TreeManifest: Equatable, Sendable {
         }
     }
 
+    /// Derselbe Inhalt ohne Finders `.DS_Store`-Dateien, siehe `TreeFingerprint`. Finder
+    /// schreibt sie auch, während kopiert wird. Ein Ordner oder Link dieses Namens bleibt.
+    var withoutViewMetadata: TreeManifest {
+        TreeManifest(entries: entries.filter { path, entry in
+            guard case .file = entry else { return true }
+            return (path as NSString).lastPathComponent != TreeFingerprint.viewMetadataName
+        })
+    }
+
     /// Erster Pfad in fester Reihenfolge, der fehlt, überzählig ist oder abweicht.
     func firstDifference(from other: TreeManifest) -> String? {
         Set(entries.keys).union(other.entries.keys).sorted().first { entries[$0] != other.entries[$0] }

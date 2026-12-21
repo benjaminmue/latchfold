@@ -126,6 +126,8 @@
 "failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
 "failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";
 "failure.unexpected" = "Unerwarteter Fehler: %@";
+"recovery.originalChanged.title" = "Ein Ordner wurde nach dem Sperren verändert";
+"recovery.originalChanged.text" = "Das Original eines gesperrten Ordners wurde verändert, bevor LatchFold es entfernt hatte. Es wurde nichts gelöscht, und die gesperrte Kopie ist vollständig.\n\nDas veränderte Original liegt noch hier, in Finder ausgeblendet:\n%@\n\nVerschiebe es an einen anderen Ort oder lösche es. LatchFold schliesst das Sperren dann beim nächsten Start ab.";
 
 /* Zustände eines Ordners */
 "state.locked" = "Gesperrt";

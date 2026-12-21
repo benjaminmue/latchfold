@@ -126,6 +126,8 @@
 "failure.notAFolder" = "This is not an ordinary folder.";
 "failure.offline" = "The folder cannot be reached. Is its drive connected?";
 "failure.unexpected" = "Unexpected error: %@";
+"recovery.originalChanged.title" = "A folder was changed after it was locked";
+"recovery.originalChanged.text" = "The original of a locked folder was changed before LatchFold had removed it. Nothing was deleted, and the locked copy is intact.\n\nThe changed original is still here, hidden in Finder:\n%@\n\nMove it to another place or delete it. LatchFold then finishes locking at the next start.";
 
 /* Folder states */
 "state.locked" = "Locked";

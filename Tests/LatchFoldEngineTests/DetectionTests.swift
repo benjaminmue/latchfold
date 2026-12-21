@@ -143,6 +143,37 @@ import Testing
         }
     }
 
+    /// Für das Sperren zählt nur, wer schreiben kann: ein Deskriptor zum Lesen, auch auf einem
+    /// Ordner, hält nichts auf. Für die automatische Sperre zählt jeder.
+    @Test(arguments: [
+        (O_RDONLY, false), (O_RDONLY | O_NONBLOCK, false), (O_EVTONLY, false),
+        (O_WRONLY, true), (O_RDWR, true), (O_WRONLY | O_APPEND, true),
+    ])
+    func onlyDescriptorsOpenedForWritingCountAsWriters(flags: Int32, writes: Bool) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let descriptor = open(folder.appendingPathComponent("sub/deep/c.txt").path, flags)
+            #expect(descriptor >= 0)
+            defer { close(descriptor) }
+            #expect(OpenFileScanner.scan(below: folder).hasOpenFiles)
+            #expect(OpenFileScanner.scanWriters(below: folder).hasOpenFiles == writes)
+            if writes {
+                #expect(OpenFileScanner.scanWriters(below: folder).processNames == [OpenFileScanner.name(of: getpid())])
+            }
+        }
+    }
+
+    @Test func aFolderOpenedForListingIsNoWriter() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let descriptor = open(folder.appendingPathComponent("sub").path, O_RDONLY | O_DIRECTORY)
+            #expect(descriptor >= 0)
+            defer { close(descriptor) }
+            #expect(OpenFileScanner.scan(below: folder).hasOpenFiles)
+            #expect(!OpenFileScanner.scanWriters(below: folder).hasOpenFiles)
+        }
+    }
+
     /// Ein Ordner mit gleichem Namensanfang daneben zählt nicht dazu.
     @Test func neighbourWithTheSamePrefixDoesNotCount() throws {
         try withSandbox { sandbox in
@@ -172,6 +203,8 @@ import Testing
             }
             #expect(OpenFileScanner.paths(heldBy: sleeper.processIdentifier).first == FolderPath.resolved(folder.appendingPathComponent("sub")))
             #expect(OpenFileScanner.scan(below: folder) == OpenFilesReport(processNames: ["sleep"]))
+            // Auch für das Sperren: wer im Ordner steht, legt mit relativem Pfad dort Dateien an.
+            #expect(OpenFileScanner.scanWriters(below: folder) == OpenFilesReport(processNames: ["sleep"]))
         }
     }
 

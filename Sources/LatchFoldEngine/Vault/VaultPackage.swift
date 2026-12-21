@@ -34,6 +34,11 @@ public enum VaultError: Error, Equatable, Sendable {
     /// Ein Programm hält etwas im Ordner offen, der gesperrt werden soll. Genannt werden die
     /// Programme. Der Ordner bleibt, wie er ist, und es gibt kein Paket.
     case sourceInUse(processNames: [String])
+    /// Nur bei der Wiederherstellung: das zur Seite gerückte Original eines gesperrten Ordners
+    /// sieht nicht mehr aus wie vor dem Kopieren, während sein Löschen schon begonnen haben
+    /// kann. Gelöscht wurde nichts, die gesperrte Kopie ist vollständig, das Journal bleibt.
+    /// Genannt wird der Pfad des Originals.
+    case originalChanged(String)
 }
 
 /// Das Paket eines geschützten Ordners: `Name.latchfold` mit `header.json` und `data.sparsebundle`.

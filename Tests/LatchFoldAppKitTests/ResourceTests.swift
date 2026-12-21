@@ -54,7 +54,7 @@ import Testing
         })
         #expect(known.subtracting(used) == [])
         let prefixes = ["button.", "menu.", "password.", "touchid.", "codes.", "working.", "wizard.", "panel.",
-                        "lockNow.", "failure.", "state.", "config.", "firstRun.", "settings."]
+                        "lockNow.", "failure.", "recovery.", "state.", "config.", "firstRun.", "settings."]
         let lookedUp = used.filter { key in prefixes.contains { key.hasPrefix($0) } }
         #expect(lookedUp.subtracting(known) == [])
     }
