@@ -172,6 +172,19 @@ import Testing
     }
 }
 
+/// Tests laufen nebeneinander und starten Werkzeuge. Ein eben gestartetes Kind trägt für einen
+/// Augenblick die Deskriptoren dieses Prozesses, bis es sein Programm lädt, und hat so lange
+/// keinen Namen: der Scanner meldet es als `pid 123`. Gelesen wird, bis kein solches Kind mehr
+/// gemeldet ist. Ein Programm mit Namen, das wirklich etwas offen hält, bleibt gemeldet.
+private func settled(_ scan: () -> OpenFilesReport) -> OpenFilesReport {
+    var report = scan()
+    for _ in 0 ..< 40 where report.processNames.contains(where: { $0.hasPrefix("pid ") }) {
+        usleep(50000)
+        report = scan()
+    }
+    return report
+}
+
 @Suite struct OpenFileScannerTests {
     @Test func reportWithoutHoldersIsEmpty() throws {
         try withSandbox { sandbox in
@@ -186,7 +199,7 @@ import Testing
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let handle = try FileHandle(forReadingFrom: folder.appendingPathComponent("sub/deep/c.txt"))
-            let report = OpenFileScanner.scan(below: folder)
+            let report = settled { OpenFileScanner.scan(below: folder) }
             #expect(report.hasOpenFiles)
             #expect(report.processNames == [OpenFileScanner.name(of: getpid())])
             // Der Kernel führt `/var` als `/private/var`. Beide Schreibweisen meinen denselben Ordner.
@@ -194,7 +207,7 @@ import Testing
             #expect(throughLink.path != FolderPath.resolved(folder))
             #expect(OpenFileScanner.scan(below: throughLink).hasOpenFiles)
             try handle.close()
-            #expect(!OpenFileScanner.scan(below: folder).hasOpenFiles)
+            #expect(!settled { OpenFileScanner.scan(below: folder) }.hasOpenFiles)
         }
     }
 
@@ -211,9 +224,9 @@ import Testing
             #expect(descriptor >= 0)
             defer { close(descriptor) }
             #expect(OpenFileScanner.scan(below: folder).hasOpenFiles)
-            #expect(OpenFileScanner.scanWriters(below: folder).hasOpenFiles == writes)
+            #expect(settled { OpenFileScanner.scanWriters(below: folder) }.hasOpenFiles == writes)
             if writes {
-                #expect(OpenFileScanner.scanWriters(below: folder).processNames == [OpenFileScanner.name(of: getpid())])
+                #expect(settled { OpenFileScanner.scanWriters(below: folder) }.processNames == [OpenFileScanner.name(of: getpid())])
             }
         }
     }
@@ -225,7 +238,7 @@ import Testing
             #expect(descriptor >= 0)
             defer { close(descriptor) }
             #expect(OpenFileScanner.scan(below: folder).hasOpenFiles)
-            #expect(!OpenFileScanner.scanWriters(below: folder).hasOpenFiles)
+            #expect(!settled { OpenFileScanner.scanWriters(below: folder) }.hasOpenFiles)
         }
     }
 
@@ -238,7 +251,7 @@ import Testing
             try Data("x".utf8).write(to: sandbox.url("Tax 2026/a.txt"))
             let handle = try FileHandle(forReadingFrom: sandbox.url("Tax 2026/a.txt"))
             defer { try? handle.close() }
-            #expect(!OpenFileScanner.scan(below: sandbox.url("Tax")).hasOpenFiles)
+            #expect(!settled { OpenFileScanner.scan(below: sandbox.url("Tax")) }.hasOpenFiles)
             #expect(OpenFileScanner.scan(below: sandbox.url("Tax 2026")).hasOpenFiles)
         }
     }
