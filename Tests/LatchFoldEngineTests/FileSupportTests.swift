@@ -635,6 +635,126 @@ import Testing
     }
 }
 
+@Suite struct TreeFingerprintAccessListTests {
+    /// Die Zugriffsliste jedes Eintrags zählt, an Ordnern wie an Dateien: angelegt, erweitert
+    /// und entfernt. An Zeiten und Grösse eines Ordners ist davon nichts zu sehen.
+    @Test(arguments: ["sub", "empty", "a.txt", "sub/b.bin"])
+    func accessListOfEveryEntryCounts(path: String) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let entry = folder.appendingPathComponent(path)
+            var seen = [try TreeFingerprint.scan(folder)]
+            #expect(AccessList.text(of: entry) == nil)
+            try AccessList.add(AccessList.read, to: entry)
+            seen.append(try TreeFingerprint.scan(folder))
+            try AccessList.add(AccessList.readAttributes, to: entry)
+            seen.append(try TreeFingerprint.scan(folder))
+            #expect(Set(seen.map(\.digest)).count == 3)
+            // Dieselbe Liste ergibt denselben Wert, und keiner deckt einen anderen.
+            #expect(try TreeFingerprint.scan(folder) == seen[2])
+            #expect(!seen[0].covers(seen[1]) && !seen[1].covers(seen[2]) && !seen[2].covers(seen[0]))
+            try AccessList.remove(from: entry)
+            let removed = try TreeFingerprint.scan(folder)
+            #expect(!seen[2].covers(removed))
+            // Für einen Ordner ist danach alles wie zu Beginn. Bei einer Datei hat sich die
+            // Änderungszeit ihrer Metadaten bewegt.
+            #expect((removed == seen[0]) == (path == "sub" || path == "empty"))
+        }
+    }
+
+    /// Ein symbolischer Link hat keine eigene Liste, und der seines Ziels wird nicht gefolgt.
+    @Test func accessListOfALinkTargetDoesNotCountForTheLink() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let outside = sandbox.url("outside.txt")
+            try Data("outside".utf8).write(to: outside)
+            try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("away"), withDestinationURL: outside)
+            let first = try TreeFingerprint.scan(folder)
+            try AccessList.add(AccessList.read, to: outside)
+            #expect(try TreeFingerprint.scan(folder) == first)
+        }
+    }
+
+    /// Eine Datei namens `.DS_Store`, die grösser ist als alles, was Finder schreibt, zählt
+    /// wie jede andere: im Zustand und beim Vergleich der Kopie.
+    @Test func largeFileNamedLikeFinderViewMetadataCounts() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let store = folder.appendingPathComponent("sub/.DS_Store")
+            let limit = Int(TreeFingerprint.viewMetadataMaximumBytes)
+            #expect(limit == 1 << 20)
+            let first = try TreeFingerprint.scan(folder)
+            let before = try TreeManifest.scan(folder, hashing: true)
+
+            try Data(count: limit).write(to: store)
+            #expect(try TreeFingerprint.scan(folder) == first)
+            #expect(try TreeManifest.scan(folder, hashing: true).withoutViewMetadata == before)
+
+            try Data(count: limit + 1).write(to: store)
+            let large = try TreeFingerprint.scan(folder)
+            #expect(large != first && !first.covers(large))
+            let manifest = try TreeManifest.scan(folder, hashing: true)
+            #expect(manifest.withoutViewMetadata == manifest && manifest != before)
+            try Data(repeating: 1, count: limit + 1).write(to: store)
+            #expect(try TreeFingerprint.scan(folder) != large)
+        }
+    }
+}
+
+@Suite struct ExactNameTests {
+    private let composed = "Vertr\u{00E4}ge"
+    private let decomposed = "Vertra\u{0308}ge"
+
+    /// `URL` zerlegt jeden Umlaut. Darauf beruht, dass die Schreibweise eigens geführt wird.
+    @Test func urlsDecomposeNames() {
+        #expect(hex(URL(fileURLWithPath: "/tmp/" + composed).lastPathComponent) == hex(decomposed))
+    }
+
+    @Test func readsTheSpellingOnDisk() throws {
+        try withSandbox { sandbox in
+            #expect(mkdir(sandbox.root.path + "/" + composed, 0o755) == 0)
+            #expect(mkdir(sandbox.root.path + "/Pla\u{0308}ne", 0o755) == 0)
+            // Gefragt wird in der jeweils anderen Schreibweise.
+            #expect(hex(ExactName.onDisk(sandbox.url(decomposed))) == hex(composed))
+            #expect(hex(ExactName.onDisk(sandbox.url("Pl\u{00E4}ne"))) == hex("Pla\u{0308}ne"))
+            // Was es nicht gibt, heisst wie gefragt.
+            #expect(hex(ExactName.onDisk(sandbox.url("Fehlt \u{00E4}"))) == hex("Fehlt a\u{0308}"))
+            // Ein Link, der woanders hinzeigt, heisst wie gefragt und nicht wie sein Ziel.
+            try FileManager.default.createSymbolicLink(at: sandbox.url("alias"), withDestinationURL: sandbox.url(composed))
+            #expect(ExactName.onDisk(sandbox.url("alias")) == "alias")
+        }
+    }
+
+    @Test func appliesASpellingOfTheSameName() throws {
+        try withSandbox { sandbox in
+            try FileManager.default.createDirectory(at: sandbox.url(composed), withIntermediateDirectories: false)
+            try Data("x".utf8).write(to: sandbox.url(composed).appendingPathComponent("inside.txt"))
+            #expect(try exactNames(in: sandbox.root) == [hex(decomposed)])
+            ExactName.apply(composed, to: sandbox.url(composed))
+            #expect(try exactNames(in: sandbox.root) == [hex(composed)])
+            ExactName.apply(composed, to: sandbox.url(composed))
+            #expect(try exactNames(in: sandbox.root) == [hex(composed)])
+            ExactName.apply(decomposed, to: sandbox.url(composed))
+            #expect(try exactNames(in: sandbox.root) == [hex(decomposed)])
+            #expect(exists(sandbox.url(composed).appendingPathComponent("inside.txt")))
+        }
+    }
+
+    /// Ein anderer Name ist kein Fall für diese Funktion: nichts wird verschoben oder ersetzt.
+    @Test func neverMovesOrReplacesAnything() throws {
+        try withSandbox { sandbox in
+            try Data("first".utf8).write(to: sandbox.url("first.txt"))
+            try Data("second".utf8).write(to: sandbox.url("second.txt"))
+            ExactName.apply("second.txt", to: sandbox.url("first.txt"))
+            ExactName.apply("third.txt", to: sandbox.url("first.txt"))
+            ExactName.apply("../first.txt", to: sandbox.url("first.txt"))
+            ExactName.apply(composed, to: sandbox.url("missing " + composed))
+            #expect(try exactNames(in: sandbox.root) == [hex("first.txt"), hex("second.txt")])
+            #expect(try String(contentsOf: sandbox.url("second.txt"), encoding: .utf8) == "second")
+        }
+    }
+}
+
 @Suite struct OperationMarkerTests {
     @Test func setCheckClear() throws {
         try withSandbox { sandbox in

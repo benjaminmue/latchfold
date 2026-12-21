@@ -76,6 +76,12 @@ public struct VaultPackage: Equatable, Sendable {
         folder.lastPathComponent
     }
 
+    /// Name des Ordners in der Schreibweise, in der das Paket auf der Disk steht, siehe
+    /// `ExactName`. Das Paket trägt sie vom Original weiter, auch wenn es umbenannt wird.
+    var exactFolderName: String {
+        (ExactName.onDisk(url) as NSString).deletingPathExtension
+    }
+
     /// Ort des Ordners. Entsperrt hängt hier das Volume.
     public var folder: URL {
         url.deletingPathExtension()

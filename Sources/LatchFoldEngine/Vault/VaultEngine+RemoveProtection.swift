@@ -32,7 +32,7 @@ extension VaultEngine {
         guard !isUnlocked(package) else {
             throw VaultError.alreadyUnlocked
         }
-        let entry = JournalEntry(operation: .removeProtection, package: package)
+        let entry = JournalEntry(operation: .removeProtection, package: package, folderName: package.exactFolderName)
         guard !FileManager.default.fileExists(atPath: entry.staging) else {
             throw VaultError.destinationExists(entry.staging)
         }

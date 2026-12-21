@@ -71,7 +71,36 @@ struct Sandbox {
         try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: folder.appendingPathComponent("a.txt").path)
         let value = Array("wert".utf8)
         #expect(setxattr(folder.appendingPathComponent("a.txt").path, "ch.bebamu.test", value, value.count, 0, 0) == 0)
+        // Je ein Ordner und eine Datei mit Zugriffsliste, damit sie sich ändern und entfernen lässt.
+        try AccessList.add(AccessList.read, to: folder.appendingPathComponent("sub/deep"))
+        try AccessList.add(AccessList.read, to: folder.appendingPathComponent("leer.txt"))
         return folder
+    }
+
+    /// Ordner, dessen Namen mit den Aufrufen des Systems angelegt sind und deshalb genau die
+    /// verlangten Bytes tragen. `FileManager` und `URL` würden jeden Umlaut zerlegen.
+    ///
+    /// An oberster Stelle und darunter steht je ein Ordner und eine Datei in zusammengesetzter
+    /// (`composed`) und in zerlegter Schreibweise (`decomposed`), dazu ein Link.
+    @discardableResult
+    func makeFolderWithExactNames(_ name: String) throws -> URL {
+        let folder = root.path + "/" + name
+        let directories = ["", "/Vertr\u{00E4}ge", "/Pla\u{0308}ne", "/Vertr\u{00E4}ge/Entw\u{00FC}rfe", "/Pla\u{0308}ne/Ru\u{0308}ckbau"]
+        for directory in directories {
+            #expect(mkdir(folder + directory, 0o755) == 0, "\(directory)")
+        }
+        let files = [
+            "/\u{00FC}bersicht.html", "/U\u{0308}bersicht alt.html", "/Vertr\u{00E4}ge/Geb\u{00FC}hren.txt",
+            "/Vertr\u{00E4}ge/Lo\u{0308}hne.txt", "/Pla\u{0308}ne/Gr\u{00F6}ssen.txt", "/Pla\u{0308}ne/Ru\u{0308}ckbau/Ma\u{0308}ngel.txt",
+        ]
+        for file in files {
+            let descriptor = open(folder + file, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+            #expect(descriptor >= 0 && write(descriptor, file, file.utf8.count) == file.utf8.count, "\(file)")
+            close(descriptor)
+        }
+        #expect(symlink("\u{00FC}bersicht.html", folder + "/Verkn\u{00FC}pfung") == 0)
+        try AccessList.add(AccessList.read, to: URL(fileURLWithPath: folder + "/Vertr\u{00E4}ge"))
+        return url(name)
     }
 
     /// Text, der im Klartext vorkommt und im Paket nicht auffindbar sein darf.
@@ -115,6 +144,47 @@ enum UnreadableSystemItems {
             #expect(throws: (any Error).self) { try files.contentsOfDirectory(atPath: directory.path) }
         }
     }
+}
+
+/// Zugriffslisten (ACL) für Tests, gesetzt mit `chmod` wie von einem Benutzer im Terminal.
+enum AccessList {
+    /// Erlaubt, was die Rechte ohnehin erlauben: keine Regel hier hindert einen Vorgang.
+    static let read = "everyone allow read"
+    static let readAttributes = "everyone allow readattr"
+
+    static func add(_ rule: String, to url: URL) throws {
+        try ProcessCommandRunner().runChecked(Command(executable: "/bin/chmod", arguments: ["+a", rule, url.path]))
+    }
+
+    static func remove(from url: URL) throws {
+        try ProcessCommandRunner().runChecked(Command(executable: "/bin/chmod", arguments: ["-N", url.path]))
+    }
+
+    /// Die Liste als Text, `nil` ohne Liste.
+    static func text(of url: URL) -> String? {
+        guard let list = acl_get_link_np(url.path, ACL_TYPE_EXTENDED) else { return nil }
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        guard let text = acl_to_text(list, nil) else { return nil }
+        defer { acl_free(text) }
+        return String(cString: text)
+    }
+}
+
+/// Namen als Bytes in Hex, damit ein Vergleich die Schreibweise der Umlaute sieht. Swift
+/// vergleicht Strings nach ihrer Bedeutung und hielte beide Schreibweisen für gleich.
+func exactNames(below directory: URL) throws -> [String] {
+    try FileManager.default.subpathsOfDirectory(atPath: directory.path)
+        .filter { path in !VolumeRoot.systemNames.contains { path == $0 || path.hasPrefix($0 + "/") } }
+        .map(hex).sorted()
+}
+
+/// Dasselbe für die Einträge direkt in `directory`.
+func exactNames(in directory: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: directory.path).map(hex).sorted()
+}
+
+func hex(_ name: String) -> String {
+    name.utf8.map { String(format: "%02x", $0) }.joined()
 }
 
 /// Führt `body` in einem frischen Ordner aus und räumt danach in jedem Fall auf.

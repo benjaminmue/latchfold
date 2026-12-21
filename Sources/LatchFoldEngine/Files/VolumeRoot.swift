@@ -5,12 +5,29 @@ import ImageIO
 enum MountTable {
     /// Ob an genau diesem Ordner ein Volume eingehängt ist.
     static func isMountpoint(_ url: URL) -> Bool {
+        device(mountedAt: url) != nil
+    }
+
+    /// Das Gerät des Volumes, das an genau diesem Ordner hängt, zum Beispiel `/dev/disk5s1`.
+    ///
+    /// Der Kernel führt den Ordner in der Schreibweise, die auf der Disk steht. Verglichen
+    /// wird nach der Bedeutung, damit ein Umlaut in der anderen Schreibweise denselben Ordner
+    /// meint, siehe `ExactName`.
+    static func device(mountedAt url: URL) -> String? {
         var info = statfs()
-        guard statfs(url.path, &info) == 0 else { return false }
-        let mountedOn = withUnsafeBytes(of: &info.f_mntonname) { raw in
+        guard statfs(url.path, &info) == 0 else { return nil }
+        let mountedOn = FixedField.string(from: &info.f_mntonname)
+        return mountedOn == FolderPath.resolved(url) ? FixedField.string(from: &info.f_mntfromname) : nil
+    }
+}
+
+/// Felder fester Länge in den Strukturen des Systems (`statfs`, libproc).
+enum FixedField {
+    /// Liest einen nullterminierten Text aus einem solchen Feld.
+    static func string<Field>(from field: inout Field) -> String {
+        withUnsafeBytes(of: &field) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
-        return mountedOn == FolderPath.resolved(url)
     }
 }
 

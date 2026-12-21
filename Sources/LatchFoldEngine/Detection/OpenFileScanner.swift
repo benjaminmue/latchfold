@@ -74,7 +74,7 @@ public enum OpenFileScanner {
         var vnodes = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &vnodes, size) == size else { return [] }
-        return [string(from: &vnodes.pvi_cdir.vip_path)] + openFilePaths(of: pid, access: access)
+        return [FixedField.string(from: &vnodes.pvi_cdir.vip_path)] + openFilePaths(of: pid, access: access)
     }
 
     private static func openFilePaths(of pid: pid_t, access: OpenFileAccess) -> [String] {
@@ -94,7 +94,7 @@ public enum OpenFileScanner {
         guard proc_pidfdinfo(pid, descriptor, PROC_PIDFDVNODEPATHINFO, &info, size) == size,
               access == .any || info.pfi.fi_openflags & openedForWriting != 0
         else { return nil }
-        return string(from: &info.pvip.vip_path)
+        return FixedField.string(from: &info.pvip.vip_path)
     }
 
     /// Name der ausführbaren Datei, ersatzweise die Prozessnummer.
@@ -103,12 +103,5 @@ public enum OpenFileScanner {
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return "pid \(pid)" }
         let path = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         return URL(fileURLWithPath: path).lastPathComponent
-    }
-
-    /// Liest einen nullterminierten Pfad aus dem festen Feld einer libproc-Struktur.
-    private static func string<Field>(from field: inout Field) -> String {
-        withUnsafeBytes(of: &field) { raw in
-            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
-        }
     }
 }

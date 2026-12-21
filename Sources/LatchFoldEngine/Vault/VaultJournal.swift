@@ -37,6 +37,10 @@ struct JournalEntry: Codable, Equatable, Sendable {
     let staging: String
     /// Wo das Image während des Vorgangs eingehängt ist.
     let mountpoint: String
+    /// Name des Ordners in der Schreibweise, die auf der Disk stand, siehe `ExactName`. Die
+    /// Pfade oben führen ihn so, wie `URL` ihn schreibt. Ordner und Paket bekommen am Ende
+    /// wieder diese Schreibweise.
+    let folderName: String
     var phase: Phase
     /// Nur beim Sperren, ab `committed`: Prüfwert über den Zustand des Originals unmittelbar
     /// vor dem Kopieren (`TreeFingerprint.digest`). Der Zustand selbst liegt neben dem Journal,
@@ -51,6 +55,7 @@ struct JournalEntry: Codable, Equatable, Sendable {
         marker: UUID = UUID(),
         operation: VaultOperation,
         package: VaultPackage,
+        folderName: String? = nil,
         phase: Phase = .prepared,
         sourceFingerprint: Data? = nil
     ) {
@@ -59,6 +64,7 @@ struct JournalEntry: Codable, Equatable, Sendable {
         self.id = id
         self.marker = marker
         self.operation = operation
+        self.folderName = folderName ?? package.displayName
         self.phase = phase
         self.sourceFingerprint = sourceFingerprint
         switch operation {
@@ -90,6 +96,11 @@ struct JournalEntry: Codable, Equatable, Sendable {
             .appendingPathComponent(".\(package.lastPathComponent)-original", isDirectory: true)
     }
 
+    /// Name dessen, was am Ende dasteht, in der Schreibweise des Originals.
+    var destinationName: String {
+        operation == .lock ? folderName + "." + VaultPackage.pathExtension : folderName
+    }
+
     /// Was beim Fertigstellen gelöscht wird: das zur Seite gerückte Original oder das Paket.
     var doomedURL: URL {
         operation == .lock ? retiredSourceURL : sourceURL
@@ -97,15 +108,16 @@ struct JournalEntry: Codable, Equatable, Sendable {
 
     /// Schutz vor einem veränderten Journal: die Wiederherstellung löscht Ordner, also nur an
     /// Pfaden, die LatchFold selbst so gewählt hätte. Ein geprüftes Sperren nennt ausserdem
-    /// den Zustand des Originals, ohne den es nicht gelöscht werden darf.
+    /// den Zustand des Originals, ohne den es nicht gelöscht werden darf. Der vermerkte Name
+    /// ist der des Ordners, höchstens in anderer Schreibweise.
     var isConsistent: Bool {
         let packageURL = operation == .lock ? destinationURL : sourceURL
         guard let package = try? VaultPackage(url: packageURL) else { return false }
         let expected = JournalEntry(
             id: id, marker: marker, operation: operation, package: package,
-            phase: phase, sourceFingerprint: sourceFingerprint
+            folderName: folderName, phase: phase, sourceFingerprint: sourceFingerprint
         )
-        return self == expected && (operation != .lock || phase == .prepared || sourceFingerprint != nil)
+        return self == expected && folderName == package.displayName && (operation != .lock || phase == .prepared || sourceFingerprint != nil)
     }
 }
 

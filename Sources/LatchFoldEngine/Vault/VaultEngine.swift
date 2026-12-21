@@ -225,7 +225,8 @@ public struct VaultEngine: Sendable {
         try journal.remove(entry)
     }
 
-    /// Benennt die Kopie an ihren endgültigen Ort um und prüft, dass sie dort liegt.
+    /// Benennt die Kopie an ihren endgültigen Ort um und prüft, dass sie dort liegt. Sie
+    /// bekommt den Namen in der Schreibweise des Originals, siehe `ExactName`.
     private func publish(_ entry: JournalEntry) throws {
         let files = FileManager.default
         if files.fileExists(atPath: entry.staging) {
@@ -235,6 +236,7 @@ public struct VaultEngine: Sendable {
             try files.moveItem(at: entry.stagingURL, to: entry.destinationURL)
         }
         try requirePublishedCopy(of: entry)
+        ExactName.apply(entry.destinationName, to: entry.destinationURL)
     }
 
     /// Das Original verschwindet nur, wenn am Ziel die Kopie dieses Vorgangs liegt: der Ordner
@@ -304,6 +306,7 @@ public struct VaultEngine: Sendable {
         reopened.phase = .committed
         try journal.write(reopened)
         try FileManager.default.moveItem(at: retired, to: entry.sourceURL)
+        ExactName.apply(entry.folderName, to: entry.sourceURL)
         try FileManager.default.removeItem(at: entry.destinationURL)
         try journal.remove(entry)
         throw asRecorded ? VaultError.sourceInUse(processNames: holders) : VaultError.sourceChanged
@@ -329,6 +332,10 @@ public struct VaultEngine: Sendable {
     /// `.Spotlight-V100` und `.Trashes` gehören root und lassen sich vom Benutzer nicht öffnen.
     /// Ein Lauf von `ditto` über die ganze Wurzel liest sie mit und kann daran scheitern. Ordner kopiert
     /// `ditto`, alles andere `FileManager`, weil `ditto` einem Link an oberster Stelle folgt.
+    ///
+    /// Beide Wege legen den Eintrag an oberster Stelle mit zerlegten Umlauten an. Er bekommt
+    /// danach die Schreibweise zurück, die er im Volume hat, siehe `ExactName`. Darunter
+    /// kopiert `ditto` die Namen unverändert.
     func copyVolumeContents(of mountpoint: URL, to destination: URL) throws {
         let files = FileManager.default
         for name in try files.contentsOfDirectory(atPath: mountpoint.path).sorted()
@@ -340,6 +347,7 @@ public struct VaultEngine: Sendable {
             } else {
                 try files.copyItem(at: source, to: target)
             }
+            ExactName.apply(name, to: target)
         }
     }
 

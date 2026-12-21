@@ -16,6 +16,12 @@ enum SourceChange: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case emptyFolderFilled
     case folderPermissions
     case folderAttribute
+    case folderAccessListAdded
+    case folderAccessListChanged
+    case folderAccessListRemoved
+    case fileAccessListAdded
+    case fileAccessListChanged
+    case fileAccessListRemoved
 
     var testDescription: String { rawValue }
 
@@ -57,6 +63,20 @@ enum SourceChange: String, CaseIterable, Sendable, CustomTestStringConvertible {
             guard setxattr(folder.appendingPathComponent("sub/deep").path, "ch.bebamu.test", value, value.count, 0, 0) == 0 else {
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
             }
+        // Zugriffslisten: an Zeiten und Grösse eines Ordners ist davon nichts zu sehen.
+        // `sub/deep` und `leer.txt` tragen aus `makeFolder` schon eine.
+        case .folderAccessListAdded:
+            try AccessList.add(AccessList.read, to: folder.appendingPathComponent("sub"))
+        case .folderAccessListChanged:
+            try AccessList.add(AccessList.readAttributes, to: folder.appendingPathComponent("sub/deep"))
+        case .folderAccessListRemoved:
+            try AccessList.remove(from: folder.appendingPathComponent("sub/deep"))
+        case .fileAccessListAdded:
+            try AccessList.add(AccessList.read, to: file)
+        case .fileAccessListChanged:
+            try AccessList.add(AccessList.readAttributes, to: folder.appendingPathComponent("leer.txt"))
+        case .fileAccessListRemoved:
+            try AccessList.remove(from: folder.appendingPathComponent("leer.txt"))
         }
     }
 }

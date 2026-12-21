@@ -4,19 +4,23 @@ import Foundation
 /// Zustand eines Ordnerbaums, ohne eine Datei zu öffnen.
 ///
 /// Erfasst wird die Wurzel als Volume und Dateinummer und je Eintrag darunter ein Prüfwert
-/// über Pfad, Art und Rechte, Besitzer, Flags und Dateinummer. Bei allem ausser Ordnern kommen
-/// Grösse und die Änderungszeit von Inhalt und Metadaten dazu, bei Ordnern ihre erweiterten
-/// Attribute. Zwei gleiche Werte heissen: nichts kam dazu, nichts verschwand, nichts wurde
+/// über Pfad, Art und Rechte, Besitzer, Flags, Dateinummer und Zugriffsliste (ACL). Bei allem
+/// ausser Ordnern kommen Grösse und die Änderungszeit von Inhalt und Metadaten dazu, bei Ordnern
+/// ihre erweiterten Attribute. Der Pfad zählt Byte für Byte: ein Name, der von der
+/// zusammengesetzten Schreibweise eines Umlauts in die zerlegte wechselt, ist umbenannt.
+/// Zwei gleiche Werte heissen: nichts kam dazu, nichts verschwand, nichts wurde
 /// geschrieben, umbenannt oder ersetzt. Damit erkennt das Sperren, ob sich das Original
 /// geändert hat, seit die Kopie begann.
 ///
 /// Bewusst nicht erfasst:
 /// - Finders `.DS_Store`. Die Datei hält Fensterlage und Symbolgrösse, Finder schreibt sie,
 ///   sobald ein Fenster des Ordners offen ist. Sie wird kopiert und gelöscht wie jede andere,
-///   zählt aber nicht als Änderung.
+///   zählt aber nicht als Änderung. Erkannt wird sie am Namen: eine gewöhnliche Datei namens
+///   `.DS_Store` bis `viewMetadataMaximumBytes`. Eine grössere zählt wie jede andere Datei.
 /// - Grösse und Zeiten von Ordnern. Sie ändern sich, wenn Finder eine `.DS_Store` anlegt
 ///   oder ersetzt. Was in einem Ordner dazukommt, verschwindet oder umbenannt wird, zeigt
-///   sich an den Einträgen selbst. Lücke: eine geänderte ACL eines Unterordners.
+///   sich an den Einträgen selbst. Rechte, Besitzer, Flags, ACL und erweiterte Attribute
+///   eines Ordners zählen.
 /// - Der Name der Wurzel, damit der Wert ein Umbenennen des Ordners übersteht.
 ///
 /// Lücke: ein Programm, das eine Datei nur in den Speicher eingeblendet hat, schreibt, ohne
@@ -24,6 +28,13 @@ import Foundation
 struct TreeFingerprint: Equatable, Sendable {
     /// Finders Ansichtsdaten, siehe oben.
     static let viewMetadataName = ".DS_Store"
+    /// Finders Dateien haben einige Kilobyte. Was grösser ist als 1 MiB, gilt nicht als seine.
+    static let viewMetadataMaximumBytes: Int64 = 1 << 20
+
+    /// Ob ein Eintrag dieses Namens, dieser Art und Grösse als Finders Ansichtsdatei gilt.
+    static func isViewMetadata(name: String, isRegularFile: Bool, size: Int64) -> Bool {
+        isRegularFile && name == viewMetadataName && size <= viewMetadataMaximumBytes
+    }
     private static let magic = Data("LFTF1\n".utf8)
     private static let wordsPerEntry = SHA256.byteCount / MemoryLayout<UInt64>.size
 
@@ -63,10 +74,11 @@ struct TreeFingerprint: Equatable, Sendable {
             let absolute = root.appendingPathComponent(path).path
             let status = try status(of: absolute)
             let kind = status.st_mode & S_IFMT
-            if kind == S_IFREG, (path as NSString).lastPathComponent == viewMetadataName { continue }
+            let name = (path as NSString).lastPathComponent
+            if isViewMetadata(name: name, isRegularFile: kind == S_IFREG, size: status.st_size) { continue }
             var fields = [
                 path, String(status.st_mode), String(status.st_uid), String(status.st_gid),
-                String(status.st_flags), String(status.st_ino),
+                String(status.st_flags), String(status.st_ino), accessControlList(of: absolute),
             ]
             if kind == S_IFDIR {
                 fields.append(try attributes(of: absolute).base64EncodedString())
@@ -135,6 +147,17 @@ struct TreeFingerprint: Equatable, Sendable {
             result += Data("\(name)\u{0}\(size)\u{0}".utf8) + value.prefix(size)
         }
         return result
+    }
+
+    /// Die Zugriffsliste eines Eintrags in der festen Form des Systems (`acl_copy_ext`), ohne
+    /// Namen nachzuschlagen. `-` steht für: keine Liste. Eine leere Liste ist etwas anderes.
+    /// Einem symbolischen Link wird nicht gefolgt.
+    private static func accessControlList(of path: String) -> String {
+        guard let list = acl_get_link_np(path, ACL_TYPE_EXTENDED) else { return "-" }
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        var external = [UInt8](repeating: 0, count: max(acl_size(list), 0))
+        let length = acl_copy_ext(&external, list, external.count)
+        return "acl:" + Data(external.prefix(max(length, 0))).base64EncodedString()
     }
 
     private static func check(_ result: Int) throws -> Int {

@@ -54,9 +54,14 @@ public struct DiskutilImageTool: DiskImageTool {
         )
     }
 
+    /// Ausgeworfen wird über das Gerät des Volumes. `diskutil eject` sucht einen Pfad Byte für
+    /// Byte in der Liste der eingehängten Volumes, und dort steht er in der Schreibweise der
+    /// Disk: liegt der Ordner in einem Ordner, dessen Umlaut als ein Zeichen gespeichert ist,
+    /// fände das Werkzeug den Pfad nicht, den `Process` ihm zerlegt übergibt. Hängt nichts am
+    /// Ordner, bekommt das Werkzeug den Pfad und meldet den Fehler selbst.
     public func detach(mountpoint: URL) throws {
         try detachCompletely(mountpoint: mountpoint) {
-            try run(["eject", mountpoint.path], passphrase: nil)
+            try run(["eject", MountTable.device(mountedAt: mountpoint) ?? mountpoint.path], passphrase: nil)
         }
     }
 

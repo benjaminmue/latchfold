@@ -43,8 +43,8 @@ extension VaultEngine {
         try header.requireOwnKey(folderKey)
 
         let package = VaultPackage(protecting: folder)
-        let entry = JournalEntry(operation: .lock, package: package)
         try requirePlainFolder(package.folder)
+        let entry = JournalEntry(operation: .lock, package: package, folderName: ExactName.onDisk(package.folder))
         for occupied in [entry.destination, entry.staging, entry.retiredSourceURL.path]
         where FileManager.default.fileExists(atPath: occupied) {
             throw VaultError.destinationExists(occupied)

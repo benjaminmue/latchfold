@@ -1341,3 +1341,158 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 }
+
+/// Namen behalten ihre Bytes. Ein Umlaut lässt sich zusammengesetzt oder zerlegt schreiben,
+/// APFS behält beides, und Programme wie `git` unterscheiden es. Über Sperren, Entsperren und
+/// Entschützen hinweg darf kein Name seine Schreibweise wechseln, auch der des Ordners nicht.
+@Suite(.serialized) struct VaultEngineExactNameTests {
+    static let composed = "Gesch\u{00E4}ft 2026"
+    static let decomposed = "Gescha\u{0308}ft 2026"
+
+    /// Voraussetzung aller Tests hier: die beiden Namen sind derselbe Name in zwei Schreibweisen.
+    @Test func bothSpellingsAreTheSameNameWithDifferentBytes() {
+        #expect(Self.composed == Self.decomposed)
+        #expect(hex(Self.composed) != hex(Self.decomposed))
+    }
+
+    @Test(arguments: [composed, decomposed], ToolKind.allCases)
+    func lockUnlockAndRemoveProtectionKeepEveryName(name: String, kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine(images: kind.tool)
+            let folder = try sandbox.makeFolderWithExactNames(name)
+            let names = try exactNames(below: folder)
+            let content = try contents(of: folder)
+            let listed = AccessList.text(of: folder.appendingPathComponent("Vertr\u{00E4}ge"))
+            #expect(names.count == 11 && listed != nil)
+            #expect(try exactNames(in: sandbox.root) == [hex(name)])
+
+            // Zwei Runden: was nach der ersten anders hiesse, bliebe sonst unbemerkt gleich.
+            for round in 1 ... 2 {
+                let vault = try TestVault.shared.get()
+                let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+                #expect(try exactNames(in: sandbox.root) == [hex(name + ".latchfold"), hex("journal")], "round \(round)")
+
+                try engine.unlock(package: package, folderKey: vault.folderKey)
+                #expect(try exactNames(below: folder) == names, "round \(round)")
+                #expect(try exactNames(in: sandbox.root).contains(hex(name)), "round \(round)")
+                try engine.relock(package: package)
+
+                try engine.removeProtection(package: package, folderKey: vault.folderKey)
+                #expect(try exactNames(in: sandbox.root) == [hex(name), hex("journal")], "round \(round)")
+                #expect(try exactNames(below: folder) == names, "round \(round)")
+                #expect(try contents(of: folder) == content, "round \(round)")
+                #expect(AccessList.text(of: folder.appendingPathComponent("Vertr\u{00E4}ge")) == listed, "round \(round)")
+            }
+        }
+    }
+
+    /// Der Ordner liegt in einem Ordner, dessen Umlaut als ein Zeichen gespeichert ist. Der
+    /// Kernel führt ein eingehängtes Volume dann unter einem Pfad, der sich in seinen Bytes
+    /// von dem unterscheidet, den LatchFold den Werkzeugen übergibt.
+    @Test(arguments: [composed, decomposed], ToolKind.allCases)
+    func worksBelowAParentOfEitherSpelling(parent: String, kind: ToolKind) throws {
+        try withSandbox { sandbox in
+            #expect(mkdir(sandbox.root.path + "/" + parent, 0o755) == 0)
+            let engine = sandbox.engine(images: kind.tool)
+            let folder = try sandbox.makeFolderWithExactNames(parent + "/" + Self.composed)
+            let names = try exactNames(below: folder)
+            let vault = try TestVault.shared.get()
+
+            let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            try engine.unlock(package: package, folderKey: vault.folderKey)
+            #expect(engine.isMounted(package) && engine.isUnlocked(package))
+            #expect(try exactNames(below: folder) == names)
+            try engine.relock(package: package)
+            #expect(!engine.isUnlocked(package))
+            try engine.removeProtection(package: package, folderKey: vault.folderKey)
+            #expect(try exactNames(in: sandbox.root) == [hex(parent), hex("journal")])
+            #expect(try exactNames(in: sandbox.url(parent)) == [hex(Self.composed)])
+            #expect(try exactNames(below: folder) == names)
+        }
+    }
+
+    /// Wird das Paket gesperrt umbenannt, gilt die Schreibweise seines neuen Namens.
+    @Test func renamedPackageHandsOnItsOwnSpelling() throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let vault = try TestVault.shared.get()
+            let locked = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
+            #expect(rename(locked.url.path, sandbox.root.path + "/" + Self.composed + ".latchfold") == 0)
+            let renamed = try VaultPackage(url: sandbox.url(Self.composed + ".latchfold"))
+            #expect(hex(renamed.exactFolderName) == hex(Self.composed))
+
+            try engine.unlock(package: renamed, folderKey: vault.folderKey)
+            #expect(try exactNames(in: sandbox.root).contains(hex(Self.composed)))
+            try engine.relock(package: renamed)
+            try engine.removeProtection(package: renamed, folderKey: vault.folderKey)
+            #expect(try exactNames(in: sandbox.root) == [hex(Self.composed), hex("journal")])
+        }
+    }
+
+    /// Ändert sich der Ordner während des Sperrens, kehrt er an seinen Ort zurück, unter
+    /// seinem Namen in der alten Schreibweise.
+    @Test(arguments: [composed, decomposed])
+    func rolledBackFolderKeepsItsName(name: String) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolderWithExactNames(name)
+            let names = try exactNames(below: folder)
+            let vault = try TestVault.shared.get()
+            #expect(throws: VaultError.sourceChanged) {
+                try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                    guard reached == .headerWritten else { return }
+                    #expect(chmod(folder.path + "/Vertr\u{00E4}ge/Geb\u{00FC}hren.txt", 0o600) == 0)
+                }
+            }
+            #expect(try exactNames(in: sandbox.root) == [hex(name), hex("journal")])
+            #expect(try exactNames(below: folder) == names)
+        }
+    }
+
+    /// Ein Eintrag, der während des Sperrens nur die Schreibweise seines Namens wechselt, ist
+    /// umbenannt: die Kopie führt den alten Namen, also bleibt der Ordner.
+    @Test func changedSpellingDuringTheLockKeepsTheFolder() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolderWithExactNames(Self.composed)
+            let vault = try TestVault.shared.get()
+            #expect(throws: VaultError.sourceChanged) {
+                try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey) { reached in
+                    guard reached == .headerWritten else { return }
+                    #expect(rename(folder.path + "/\u{00FC}bersicht.html", folder.path + "/u\u{0308}bersicht.html") == 0)
+                }
+            }
+            #expect(try exactNames(below: folder).contains(hex("u\u{0308}bersicht.html")))
+        }
+    }
+
+    /// Nach einem Absturz kommt die Schreibweise aus dem Journal: das Paket trägt sie, und
+    /// ein unterbrochenes Entschützen gibt sie dem Ordner zurück.
+    @Test(arguments: [composed, decomposed])
+    func recoveryKeepsTheName(name: String) throws {
+        try withSandbox { sandbox in
+            let engine = sandbox.engine()
+            let folder = try sandbox.makeFolderWithExactNames(name)
+            let names = try exactNames(below: folder)
+            let vault = try TestVault.shared.get()
+            let plan = try engine.prepareLock(of: folder, header: vault.header, folderKey: vault.folderKey)
+            #expect(hex(plan.entry.folderName) == hex(name))
+            #expect(throws: Interrupted(step: .committed)) {
+                try engine.runLock(
+                    plan, header: vault.header, folderKey: vault.folderKey,
+                    progress: StepRecorder(failingAt: .committed).handle
+                )
+            }
+            #expect(try sandbox.engine().recoverPendingOperations().map(\.outcome) == [.completed])
+            #expect(try exactNames(in: sandbox.root) == [hex(name + ".latchfold"), hex("journal")])
+
+            let package = try VaultPackage(url: sandbox.url(name + ".latchfold"))
+            let entry = try engine.prepareRemoval(of: package)
+            #expect(hex(entry.folderName) == hex(name))
+            #expect(throws: Interrupted(step: .committed)) {
+                try engine.runRemoval(entry, folderKey: vault.folderKey, progress: StepRecorder(failingAt: .committed).handle)
+            }
+            #expect(try sandbox.engine().recoverPendingOperations().map(\.outcome) == [.completed])
+            #expect(try exactNames(in: sandbox.root) == [hex(name), hex("journal")])
+            #expect(try exactNames(below: folder) == names)
+        }
+    }
+}

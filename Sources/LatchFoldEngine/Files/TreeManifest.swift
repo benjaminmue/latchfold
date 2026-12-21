@@ -76,11 +76,14 @@ struct TreeManifest: Equatable, Sendable {
     }
 
     /// Derselbe Inhalt ohne Finders `.DS_Store`-Dateien, siehe `TreeFingerprint`. Finder
-    /// schreibt sie auch, während kopiert wird. Ein Ordner oder Link dieses Namens bleibt.
+    /// schreibt sie auch, während kopiert wird. Ein Ordner oder Link dieses Namens bleibt,
+    /// eine Datei über `TreeFingerprint.viewMetadataMaximumBytes` auch.
     var withoutViewMetadata: TreeManifest {
         TreeManifest(entries: entries.filter { path, entry in
-            guard case .file = entry else { return true }
-            return (path as NSString).lastPathComponent != TreeFingerprint.viewMetadataName
+            guard case .file(let size, _) = entry else { return true }
+            return !TreeFingerprint.isViewMetadata(
+                name: (path as NSString).lastPathComponent, isRegularFile: true, size: size
+            )
         })
     }
 

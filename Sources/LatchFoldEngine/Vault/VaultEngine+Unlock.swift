@@ -39,6 +39,8 @@ extension VaultEngine {
         // Nach einem Neustart steht vom letzten Entsperren noch ein leerer Ordner da.
         try removeLeftoverDirectory(mountpoint)
         try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
+        // Der Ordner heisst wie das Original, auch in der Schreibweise seiner Umlaute.
+        ExactName.apply(package.exactFolderName, to: mountpoint)
         do {
             try images.attach(image: package.image, mountpoint: mountpoint, passphrase: folderKey.hexPassphrase)
             try growIfMostlyFull(package, passphrase: folderKey.hexPassphrase)

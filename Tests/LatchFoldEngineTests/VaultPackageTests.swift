@@ -247,9 +247,32 @@ import Testing
         (.removeProtection, "staging", "/Users/test/Documents"),
         (.removeProtection, "mountpoint", "/Users/test/Tax 2026"),
         (.lock, "operation", "removeProtection"),
+        (.lock, "folderName", "Documents"),
+        (.removeProtection, "folderName", "Documents"),
     ])
     func tamperedEntriesAreInconsistent(operation: VaultOperation, field: String, value: String) throws {
         #expect(try !tampered(operation, field, value).isConsistent)
+    }
+
+    /// Der vermerkte Name ist der des Ordners, in der Schreibweise auf der Disk. Ohne Angabe
+    /// ist es der Name aus dem Pfad.
+    @Test(arguments: VaultOperation.allCases)
+    func folderNameKeepsItsSpelling(operation: VaultOperation) throws {
+        let umlaut = VaultPackage(protecting: URL(fileURLWithPath: "/Users/test/Vertr\u{00E4}ge"))
+        let plain = JournalEntry(operation: operation, package: umlaut)
+        #expect(hex(plain.folderName) == hex("Vertra\u{0308}ge") && plain.isConsistent)
+
+        let exact = JournalEntry(operation: operation, package: umlaut, folderName: "Vertr\u{00E4}ge")
+        #expect(hex(exact.folderName) == hex("Vertr\u{00E4}ge") && exact.isConsistent)
+        #expect(hex(exact.destinationName) == hex(operation == .lock ? "Vertr\u{00E4}ge.latchfold" : "Vertr\u{00E4}ge"))
+        // Die Bytes überstehen die Ablage.
+        let decoded = try JSONDecoder().decode(JournalEntry.self, from: JSONEncoder().encode(exact))
+        #expect(hex(decoded.folderName) == hex("Vertr\u{00E4}ge"))
+
+        // Ein anderer Name als der des Ordners ist nicht von LatchFold.
+        for foreign in ["Vertrage", "Other", "../Vertr\u{00E4}ge", ""] {
+            #expect(!JournalEntry(operation: operation, package: umlaut, folderName: foreign).isConsistent, "\(foreign)")
+        }
     }
 
     @Test func codableRoundTrip() throws {
@@ -261,7 +284,7 @@ import Testing
 
     /// Im Journal stehen nur Pfade, Kennungen und der Stand, nichts Geheimes.
     @Test func containsOnlyPathsAndState() throws {
-        let fields: Set = ["id", "marker", "operation", "source", "destination", "staging", "mountpoint", "phase"]
+        let fields: Set = ["id", "marker", "operation", "source", "destination", "staging", "mountpoint", "folderName", "phase"]
         let encoded = try JSONEncoder().encode(JournalEntry(operation: .lock, package: package))
         let json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         #expect(Set(json.keys) == fields)
