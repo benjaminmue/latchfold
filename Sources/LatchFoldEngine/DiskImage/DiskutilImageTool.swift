@@ -32,7 +32,7 @@ public struct DiskutilImageTool: DiskImageTool {
                 arguments: ["-U", String(getuid()), "-G", String(getgid()), "-v", volumeName, device]
             ))
         }
-        let ejected = Result { try run(["eject", device], passphrase: nil) }
+        let ejected = Result { try eject(device) }
         _ = try formatted.get()
         _ = try ejected.get()
     }
@@ -61,9 +61,28 @@ public struct DiskutilImageTool: DiskImageTool {
     /// Ordner, bekommt das Werkzeug den Pfad und meldet den Fehler selbst.
     public func detach(mountpoint: URL) throws {
         try detachCompletely(mountpoint: mountpoint) {
-            try run(["eject", MountTable.device(mountedAt: mountpoint) ?? mountpoint.path], passphrase: nil)
+            try eject(MountTable.device(mountedAt: mountpoint) ?? mountpoint.path)
         }
     }
+
+    /// `diskutil eject` meldet mitunter "Volume failed to eject", solange das System das frisch
+    /// gelöste Volume noch hält (Spotlight, fseventsd). Das gibt sich nach einem Augenblick,
+    /// deshalb wenige Versuche mit Pause. Andere Fehler kommen sofort.
+    private func eject(_ target: String) throws {
+        for attempt in 1 ... Self.ejectAttempts {
+            do {
+                try run(["eject", target], passphrase: nil)
+                return
+            } catch let DiskImageError.commandFailed(_, _, message)
+                where message.contains(Self.transientEjectFailure) && attempt < Self.ejectAttempts {
+                Thread.sleep(forTimeInterval: Self.ejectPause)
+            }
+        }
+    }
+
+    static let ejectAttempts = 5
+    static let ejectPause: TimeInterval = 1
+    static let transientEjectFailure = "failed to eject"
 
     @discardableResult
     private func run(_ arguments: [String], passphrase: String?) throws -> CommandResult {
