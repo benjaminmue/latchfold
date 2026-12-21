@@ -1,0 +1,28 @@
+# Temporary: measures erasedVolumeIsNotOpenedSilently on the macOS 26 runner. Removed before merge.
+name: Diagnose erase test
+
+on:
+  push:
+    branches: [v0.1.1]
+
+permissions: {}
+
+jobs:
+  measure:
+    name: Run the erase test ten times
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the tests
+        run: swift build --build-tests
+      - name: Run ten times
+        run: |
+          for i in $(seq 1 10); do
+            echo "=== run $i"
+            swift test --skip-build --filter erasedVolumeIsNotOpenedSilently 2>&1 | grep -E '✘|✔ Test erasedVolume|before relock|not mounted again' || true
+          done
