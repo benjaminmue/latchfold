@@ -13,6 +13,12 @@ public enum FailureReason: Equatable, Sendable {
     case reservedName(String)
     /// Im Ordner liegt eine FIFO, ein Socket oder eine Gerätedatei.
     case specialFile(relativePath: String)
+    /// Der Ordner oder ein Eintrag darin liesse sich nach dem Sperren nicht löschen. `item` ist
+    /// der Eintrag relativ zum Ordner, `nil` für den Ordner selbst. Es ist nichts verändert.
+    case cannotRemove(item: String?, obstacle: RemovalObstacle)
+    /// Der Ordner ist gesperrt, aber ein Teil des Originals liess sich nicht löschen und
+    /// liegt noch unter `remainder`.
+    case originalRemains(folderName: String, remainder: String)
     case verificationFailed
     /// Der Ordner hat sich geändert, während er gesperrt wurde. Er ist unverändert da.
     case sourceChanged
@@ -39,6 +45,10 @@ public enum FailureReason: Equatable, Sendable {
             self = .reservedName(name)
         case VaultError.specialFile(let relativePath):
             self = .specialFile(relativePath: relativePath)
+        case VaultError.cannotRemoveOriginal(let relativePath, let reason):
+            self = .cannotRemove(item: relativePath == "." ? nil : relativePath, obstacle: reason)
+        case VaultError.originalRemains(let folder, let remainder):
+            self = .originalRemains(folderName: (folder as NSString).lastPathComponent, remainder: remainder)
         case VaultError.volumeReplaced:
             self = .volumeReplaced
         case VaultError.verificationFailed:

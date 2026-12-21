@@ -119,6 +119,13 @@
 "failure.destinationExists" = "An diesem Ort ist schon etwas mit demselben Namen im Weg.";
 "failure.reservedName" = "Der Ordner enthält auf der obersten Ebene «%@». macOS reserviert diesen Namen auf Volumes. Benenne den Eintrag zuerst um oder entferne ihn.";
 "failure.specialFile" = "Der Ordner enthält «%@». Das ist eine Pipe, ein Socket oder eine Gerätedatei. Solche Einträge lassen sich nicht sperren. Entferne den Eintrag zuerst.";
+"failure.cannotRemove.item.locked" = "«%@» in diesem Ordner ist in Finder geschützt. LatchFold könnte den Eintrag danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Entferne das Häkchen «Geschützt» in Finder › Informationen, dann versuche es erneut.";
+"failure.cannotRemove.item.readOnly" = "Der Ordner «%@» in diesem Ordner ist schreibgeschützt. LatchFold könnte seinen Inhalt danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Gib dir das Schreibrecht in Finder › Informationen, dann versuche es erneut.";
+"failure.cannotRemove.item.protected" = "«%@» in diesem Ordner lässt sich nicht löschen. LatchFold könnte den Eintrag danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Ändere seine Zugriffsrechte in Finder › Informationen, dann versuche es erneut.";
+"failure.cannotRemove.folder.locked" = "Dieser Ordner ist in Finder geschützt. LatchFold könnte ihn danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Entferne das Häkchen «Geschützt» in Finder › Informationen, dann versuche es erneut.";
+"failure.cannotRemove.folder.readOnly" = "Dieser Ordner ist schreibgeschützt und gehört nicht dir. LatchFold könnte seinen Inhalt danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Gib dir das Schreibrecht in Finder › Informationen, dann versuche es erneut.";
+"failure.cannotRemove.folder.protected" = "Dieser Ordner lässt sich nicht löschen, oder der Ordner, in dem er liegt, lässt keine Änderungen zu. LatchFold könnte ihn danach nicht entfernen und beginnt deshalb gar nicht erst mit dem Sperren. Es wurde nichts verändert. Ändere die Zugriffsrechte in Finder › Informationen, dann versuche es erneut.";
+"failure.originalRemains" = "Die gesperrte Kopie von «%1$@» ist vollständig, und der Ordner ist gesperrt. Ein Teil des Originals liess sich nicht entfernen und liegt noch hier, in Finder ausgeblendet:\n%2$@\n\nPrüfe ihn und entferne ihn selbst. LatchFold versucht es bei jedem Start erneut.";
 "failure.volumeReplaced" = "Der Inhalt dieses Ordners wurde an LatchFold vorbei gelöscht: sein Volume wurde gelöscht oder neu formatiert. Entsperre den Ordner einmal und bestätige dort die Warnung, dann versuche es erneut.";
 "failure.verificationFailed" = "Die Kopie stimmte nicht mit dem Original überein. Es wurde nichts gelöscht.";
 "failure.sourceChanged" = "Der Ordner hat sich während des Sperrens geändert. Es ging nichts verloren. Versuche es erneut.";
@@ -129,6 +136,8 @@
 "failure.unexpected" = "Unerwarteter Fehler: %@";
 "recovery.originalChanged.title" = "Ein Ordner wurde nach dem Sperren verändert";
 "recovery.originalChanged.text" = "Das Original eines gesperrten Ordners wurde verändert, bevor LatchFold es entfernt hatte. Es wurde nichts gelöscht, und die gesperrte Kopie ist vollständig.\n\nDas veränderte Original liegt noch hier, in Finder ausgeblendet:\n%@\n\nVerschiebe es an einen anderen Ort oder lösche es. LatchFold schliesst das Sperren dann beim nächsten Start ab.";
+"recovery.originalRemains.title" = "Ein Teil eines Originals liess sich nicht entfernen";
+"recovery.originalRemains.text" = "Die gesperrte Kopie von «%1$@» ist vollständig. Ein Teil des Originals liess sich nicht entfernen und liegt noch hier, in Finder ausgeblendet:\n%2$@\n\nPrüfe ihn und entferne ihn selbst, zum Beispiel nachdem du in Finder › Informationen das Häkchen «Geschützt» entfernt hast. LatchFold versucht es bei jedem Start erneut und schliesst ab, sobald er weg ist.";
 
 /* Zustände eines Ordners */
 "state.locked" = "Gesperrt";

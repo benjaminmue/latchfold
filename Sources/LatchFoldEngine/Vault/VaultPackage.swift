@@ -39,6 +39,14 @@ public enum VaultError: Error, Equatable, Sendable {
     /// kann. Gelöscht wurde nichts, die gesperrte Kopie ist vollständig, das Journal bleibt.
     /// Genannt wird der Pfad des Originals.
     case originalChanged(String)
+    /// Der Ordner oder etwas darin liesse sich nach dem Sperren nicht löschen, der Klartext
+    /// bliebe neben dem Paket stehen. Gesperrt wird dann nicht, und es ist nichts verändert.
+    /// Genannt wird der erste solche Eintrag relativ zum Ordner, `.` für den Ordner selbst.
+    case cannotRemoveOriginal(relativePath: String, reason: RemovalObstacle)
+    /// Das Paket ist vollständig, aber das Original liess sich nicht ganz löschen, obwohl
+    /// die Prüfung vor dem Sperren nichts fand. Was übrig ist, liegt unter `remainder`, einem
+    /// versteckten Nachbarn des Pakets. Das Journal bleibt, bis der Rest weg ist.
+    case originalRemains(folder: String, remainder: String)
 }
 
 /// Das Paket eines geschützten Ordners: `Name.latchfold` mit `header.json` und `data.sparsebundle`.

@@ -18,6 +18,20 @@ extension FailureReason {
             loc("failure.reservedName", name)
         case .specialFile(let relativePath):
             loc("failure.specialFile", relativePath)
+        case .cannotRemove(let item?, .locked):
+            loc("failure.cannotRemove.item.locked", item)
+        case .cannotRemove(let item?, .readOnly):
+            loc("failure.cannotRemove.item.readOnly", item)
+        case .cannotRemove(let item?, .protected):
+            loc("failure.cannotRemove.item.protected", item)
+        case .cannotRemove(nil, .locked):
+            loc("failure.cannotRemove.folder.locked")
+        case .cannotRemove(nil, .readOnly):
+            loc("failure.cannotRemove.folder.readOnly")
+        case .cannotRemove(nil, .protected):
+            loc("failure.cannotRemove.folder.protected")
+        case .originalRemains(let folderName, let remainder):
+            loc("failure.originalRemains", folderName, remainder)
         case .volumeReplaced:
             loc("failure.volumeReplaced")
         case .verificationFailed:

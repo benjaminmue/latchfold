@@ -75,6 +75,9 @@ extension FolderService {
     /// Sperrt den Ordner und nimmt ihn ins Register auf. Ein Ordner im Bereich eines
     /// Cloud-Dienstes wird abgelehnt, bevor etwas entsteht. Der Assistent lehnt schon beim
     /// Öffnen ab, hier gilt es für jeden Aufrufer.
+    ///
+    /// Wirft die Engine `VaultError.originalRemains`, ist der Ordner gesperrt und steht danach
+    /// im Register. Der Fehler geht trotzdem an den Aufrufer.
     @discardableResult
     public func lock(
         folder: URL, vault: PendingVault, progress: @escaping @Sendable (VaultStep) -> Void = { _ in }
@@ -82,10 +85,17 @@ extension FolderService {
         if let service = environment.syncDetector.service(for: folder) {
             throw FolderServiceError.syncedLocation(service)
         }
-        let package = try environment.vault.lock(
-            folder: folder, header: vault.header, folderKey: vault.folderKey, progress: progress
-        )
-        return summary(of: try register(package, touchIDEnabled: vault.touchIDEnabled))
+        do {
+            let package = try environment.vault.lock(
+                folder: folder, header: vault.header, folderKey: vault.folderKey, progress: progress
+            )
+            return summary(of: try register(package, touchIDEnabled: vault.touchIDEnabled))
+        } catch VaultError.originalRemains(let original, let remainder) {
+            // Das Paket steht und ist vollständig: der Ordner ist gesperrt und gehört ins
+            // Register. Gemeldet wird trotzdem, dass vom Original etwas übrig ist.
+            try register(VaultPackage(protecting: folder), touchIDEnabled: vault.touchIDEnabled)
+            throw VaultError.originalRemains(folder: original, remainder: remainder)
+        }
     }
 
     /// Nimmt ein vorhandenes Paket auf, das noch nicht im Register steht: von einem anderen Mac

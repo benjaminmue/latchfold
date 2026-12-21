@@ -18,6 +18,7 @@ First release.
 - Folders in iCloud Drive (including synced Desktop and Documents), OneDrive, Dropbox, Google Drive and other synced locations are refused with an explanation: sync clients change files while they are locked and create conflicting copies.
 - File and folder names keep their exact bytes through locking, unlocking and removing protection, including the Unicode form of umlauts and accents (composed or decomposed), so `git` and other tools that compare names as bytes see no renames.
 - A locked folder keeps what it carries itself: rights, access control list, extended attributes and the flags `hidden` and `nodump`. They apply while it is unlocked and after protection is removed, so a folder that was closed to other accounts stays closed.
+- A folder that macOS would not let LatchFold remove after locking is refused before anything is created, with the first entry in the way and the reason: a file or folder marked "Locked" in Finder (`uchg`, `uappnd`), a read-only subfolder with content, an access control list that denies deleting, an entry of another account in a folder with the sticky bit. Before, such a lock ended half finished, with the plain files next to the encrypted copy. If removing the original still fails, the folder is locked and listed, and LatchFold names the rest of the original and where it is, at once and at every start, until it is gone.
 - English and German.
 
 ### Security

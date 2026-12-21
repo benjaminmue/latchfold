@@ -39,6 +39,8 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
     /// Ordner, deren Volume gelöst ist, während das Gerät des Images noch am System hängt.
     let attachedOnly = Shared<Set<String>>([])
     let lockError = Shared<(any Error)?>(nil)
+    /// Das Sperren gelingt, aber vom Original bleibt etwas am versteckten Namen liegen.
+    let leavesRemainder = Shared(false)
     let recoveryReports = Shared<[RecoveryReport]>([])
     let relockCount = Shared(0)
     /// Ordner, deren Volume von aussen gelöscht oder neu formatiert wurde.
@@ -58,6 +60,12 @@ final class FakeVault: VaultOperating, @unchecked Sendable {
         try files.createDirectory(at: content(of: package).deletingLastPathComponent(), withIntermediateDirectories: true)
         try files.moveItem(at: folder, to: content(of: package))
         try package.writeHeader(header)
+        if leavesRemainder.value {
+            let remainder = folder.deletingLastPathComponent()
+                .appendingPathComponent(".\(package.url.lastPathComponent)-original")
+            try files.createDirectory(at: remainder, withIntermediateDirectories: false)
+            throw VaultError.originalRemains(folder: folder.path, remainder: remainder.path)
+        }
         try VaultStep.lockSequence.forEach(progress)
         return package
     }

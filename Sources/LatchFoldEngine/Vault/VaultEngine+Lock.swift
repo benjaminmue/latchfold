@@ -20,6 +20,11 @@ extension VaultEngine {
     /// aus wie vor dem Kopieren, wirft er `VaultError.sourceChanged`. In beiden Fällen bleibt
     /// der Ordner mit allem, was inzwischen darin steht, und es gibt kein Paket.
     ///
+    /// Ein Ordner, den macOS nachher nicht löschen liesse, wird abgelehnt, bevor etwas
+    /// entsteht (`VaultError.cannotRemoveOriginal`), siehe `RemovalCheck`. Scheitert das
+    /// Löschen trotzdem, wirft der Vorgang `VaultError.originalRemains`: das Paket ist dann
+    /// vollständig und steht an seinem Ort.
+    ///
     /// - Parameters:
     ///   - header: Aus `VaultHeader.create`. Muss zu `folderKey` gehören.
     /// - Returns: Das Paket am Ort des Ordners.
@@ -38,7 +43,12 @@ extension VaultEngine {
     }
 
     /// Prüft alle Voraussetzungen und schreibt das Journal. Verändert sonst nichts.
-    func prepareLock(of folder: URL, header: VaultHeader, folderKey: FolderKey) throws -> LockPlan {
+    ///
+    /// - Parameter removal: Prüft, ob sich das Original nachher löschen lässt. Tests fragen
+    ///   für einen anderen Benutzer.
+    func prepareLock(
+        of folder: URL, header: VaultHeader, folderKey: FolderKey, removal: RemovalCheck = RemovalCheck()
+    ) throws -> LockPlan {
         try header.validate()
         try header.requireOwnKey(folderKey)
 
@@ -63,6 +73,11 @@ extension VaultEngine {
         // Vor dem Kopieren: `ditto` bliebe an einer FIFO hängen, bis jemand hineinschreibt.
         if let special = content.firstSpecialFile {
             throw VaultError.specialFile(relativePath: special)
+        }
+        // Vor allem, was entsteht: liesse sich das Original nachher nicht löschen, stünde der
+        // Klartext neben dem fertigen Paket. Dieselben Pfade, kein zweiter Gang durch den Baum.
+        if let finding = try removal.firstObstacle(in: package.folder, entries: content.entries.keys) {
+            throw VaultError.cannotRemoveOriginal(relativePath: finding.relativePath, reason: finding.obstacle)
         }
         let volume = try space.space(at: package.folder)
         try SpaceRequirement.require(SpaceRequirement.forImage(holdingBytes: content.totalBytes), on: volume)

@@ -269,6 +269,23 @@ import Testing
         #expect(await world.service.folders().isEmpty)
     }
 
+    /// Bleibt vom Original etwas liegen, ist der Ordner trotzdem gesperrt: er steht im Register
+    /// und lässt sich entsperren. Der Fehler nennt Ordner und Rest.
+    @Test func lockThatLeavesPartOfTheOriginalStillRegistersTheFolder() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        world.vault.leavesRemainder.value = true
+        let folder = try world.makeFolder()
+        let remainder = folder.deletingLastPathComponent().appendingPathComponent(".Tax 2026.latchfold-original")
+        let failure = VaultError.originalRemains(folder: folder.path, remainder: remainder.path)
+        await #expect(throws: failure) { try await world.lockFolder() }
+        #expect(FailureReason(failure) == .originalRemains(folderName: "Tax 2026", remainder: remainder.path))
+
+        let listed = await world.service.folders()
+        #expect(listed.map(\.name) == ["Tax 2026"] && listed.first?.state == .locked)
+        #expect(world.exists(world.package().url) && world.exists(remainder))
+    }
+
     /// Ein Eintrag, dessen Paket verschwunden war, wird beim erneuten Sperren am selben Ort ersetzt.
     @Test func lockingAtAKnownPathRefreshesTheEntry() async throws {
         let world = try TestWorld()

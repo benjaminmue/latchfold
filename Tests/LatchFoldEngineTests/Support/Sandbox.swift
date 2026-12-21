@@ -122,8 +122,16 @@ struct Sandbox {
         for image in AttachedImages(listing: listing).images where image.path.contains(root.lastPathComponent) {
             _ = try? runner.run(Command(executable: "/usr/bin/hdiutil", arguments: ["detach", image.device, "-force"]))
         }
-        // Tests legen unlesbare Ordner an. Ohne Rechte liessen sie sich nicht löschen.
-        _ = try? runner.run(Command(executable: "/bin/chmod", arguments: ["-R", "u+rwX", root.path]))
+        // Tests legen geschützte und unlesbare Einträge an. Mit Flags, ohne Rechte oder mit
+        // einer Zugriffsliste liessen sie sich nicht löschen. Die Flags zuerst: mit ihnen
+        // ändert sich nichts. Die Listen fallen im eigenen Prozess weg, über den Pfad:
+        // `chmod -R -N` öffnet jeden Eintrag und bliebe an einer FIFO hängen.
+        for (tool, arguments) in [("/usr/bin/chflags", ["-R", "-P", "nouchg,nouappnd"]), ("/bin/chmod", ["-R", "u+rwX"])] {
+            _ = try? runner.run(Command(executable: tool, arguments: arguments + [root.path]))
+        }
+        for path in [""] + ((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? []) {
+            try? AccessControlList.write(nil, at: root.path + "/" + path)
+        }
         try? FileManager.default.removeItem(at: root)
     }
 }

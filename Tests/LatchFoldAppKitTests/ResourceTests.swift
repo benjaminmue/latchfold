@@ -76,6 +76,30 @@ import Testing
         #expect(texts["wizard.notice.sync"] == nil)
     }
 
+    /// Die Ablehnung eines Ordners, der sich nachher nicht löschen liesse: je Hindernis ein Text
+    /// für einen Eintrag und einer für den Ordner selbst, in beiden Sprachen, mit der Zusage,
+    /// dass nichts verändert wurde, und dem Ort, an dem der Benutzer es behebt. Bleibt trotzdem
+    /// etwas vom Original liegen, nennen die Texte Ordner und Pfad.
+    @Test(arguments: [
+        ("en", "Nothing was changed.", "Finder › Get Info, then try again.", "Check it and remove it yourself"),
+        ("de", "Es wurde nichts verändert.", "Finder › Informationen, dann versuche es erneut.", "Prüfe ihn und entferne ihn selbst"),
+    ])
+    func foldersThatCannotBeRemovedAreRefusedInWords(language: String, promise: String, place: String, advice: String) throws {
+        let texts = try Self.strings("Resources/\(language).lproj/Localizable.strings")
+        for obstacle in RemovalObstacle.allCases {
+            let item = try #require(texts["failure.cannotRemove.item.\(obstacle.rawValue)"])
+            let folder = try #require(texts["failure.cannotRemove.folder.\(obstacle.rawValue)"])
+            #expect(Self.placeholders(in: item) == ["%@"] && Self.placeholders(in: folder).isEmpty, "\(obstacle)")
+            for text in [item, folder] {
+                #expect(text.contains(promise) && text.hasSuffix(place), "\(obstacle)")
+            }
+        }
+        for key in ["failure.originalRemains", "recovery.originalRemains.text"] {
+            let text = try #require(texts[key])
+            #expect(Self.placeholders(in: text) == ["%1$@", "%2$@"] && text.contains(advice), "\(key)")
+        }
+    }
+
     @Test func extensionTextsCoverEveryMenuAction() throws {
         let texts = try Self.strings("Resources/Extension/en.lproj/Localizable.strings")
         #expect(Set(texts.keys) == Set(BridgeAction.allCases.map(\.titleKey) + ["badge.unlocked"]))

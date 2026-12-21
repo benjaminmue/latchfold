@@ -119,6 +119,13 @@
 "failure.destinationExists" = "Something with the same name is already in the way at this location.";
 "failure.reservedName" = "The folder contains “%@” at the top level. macOS reserves this name on volumes. Rename or remove it first.";
 "failure.specialFile" = "The folder contains “%@”, which is a pipe, a socket or a device file. Such entries cannot be locked. Remove it first.";
+"failure.cannotRemove.item.locked" = "“%@” in this folder is locked in Finder. LatchFold would not be able to remove it afterwards, so it does not start locking. Nothing was changed. Clear “Locked” in Finder › Get Info, then try again.";
+"failure.cannotRemove.item.readOnly" = "The folder “%@” inside this folder is read-only. LatchFold would not be able to remove what is in it afterwards, so it does not start locking. Nothing was changed. Give yourself write permission in Finder › Get Info, then try again.";
+"failure.cannotRemove.item.protected" = "“%@” in this folder does not allow deleting. LatchFold would not be able to remove it afterwards, so it does not start locking. Nothing was changed. Change its permissions in Finder › Get Info, then try again.";
+"failure.cannotRemove.folder.locked" = "This folder is locked in Finder. LatchFold would not be able to remove it afterwards, so it does not start locking. Nothing was changed. Clear “Locked” in Finder › Get Info, then try again.";
+"failure.cannotRemove.folder.readOnly" = "This folder is read-only and does not belong to you. LatchFold would not be able to remove what is in it afterwards, so it does not start locking. Nothing was changed. Give yourself write permission in Finder › Get Info, then try again.";
+"failure.cannotRemove.folder.protected" = "This folder does not allow deleting, or the folder it is in does not allow changes. LatchFold would not be able to remove it afterwards, so it does not start locking. Nothing was changed. Change the permissions in Finder › Get Info, then try again.";
+"failure.originalRemains" = "The locked copy of “%1$@” is complete, and the folder is locked. Part of the original could not be removed and is still here, hidden in Finder:\n%2$@\n\nCheck it and remove it yourself. LatchFold tries again at every start.";
 "failure.volumeReplaced" = "The contents of this folder were erased from outside LatchFold: its volume was erased or reformatted. Unlock the folder once and confirm the warning there, then try again.";
 "failure.verificationFailed" = "The copy did not match the original. Nothing was deleted.";
 "failure.sourceChanged" = "The folder changed while it was being locked. Nothing was lost; try again.";
@@ -129,6 +136,8 @@
 "failure.unexpected" = "Unexpected error: %@";
 "recovery.originalChanged.title" = "A folder was changed after it was locked";
 "recovery.originalChanged.text" = "The original of a locked folder was changed before LatchFold had removed it. Nothing was deleted, and the locked copy is intact.\n\nThe changed original is still here, hidden in Finder:\n%@\n\nMove it to another place or delete it. LatchFold then finishes locking at the next start.";
+"recovery.originalRemains.title" = "Part of an original could not be removed";
+"recovery.originalRemains.text" = "The locked copy of “%1$@” is complete. Part of the original could not be removed and is still here, hidden in Finder:\n%2$@\n\nCheck it and remove it yourself, for example after clearing “Locked” in Finder › Get Info. LatchFold tries again at every start and finishes as soon as it is gone.";
 
 /* Folder states */
 "state.locked" = "Locked";

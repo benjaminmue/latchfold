@@ -36,6 +36,11 @@ public enum RecoveryOutcome: Equatable, Sendable {
     /// vollständig, das Original liegt am genannten, versteckten Pfad, das Journal bleibt.
     /// Ist das Original von dort weg, schliesst der nächste Start den Vorgang ab.
     case originalChanged(String)
+    /// Ein Sperren ist fertig, aber vom Original des Ordners `folder` liess sich ein Teil nicht
+    /// löschen. Die gesperrte Kopie ist vollständig, der Rest liegt am versteckten Pfad
+    /// `remainder`, das Journal bleibt. Jeder Start versucht das Löschen erneut. Ist der Rest
+    /// von dort weg, schliesst der nächste Start den Vorgang ab.
+    case originalRemains(folder: String, remainder: String)
     /// Die Wiederherstellung ist gescheitert. Das Journal bleibt für den nächsten Versuch.
     case failed(String)
 }
@@ -104,7 +109,9 @@ public struct VaultEngine: Sendable {
     /// Ein Journal ohne gültigen Prüfwert, mit Pfaden, die LatchFold nicht so gewählt hätte,
     /// oder zu Ordnern, die nicht die Marke seines Vorgangs tragen, wird als gescheitert
     /// gemeldet und bleibt liegen. Gelöscht wird dann nichts. Dasselbe gilt für ein Sperren,
-    /// dessen Original verändert wurde, nachdem sein Löschen begonnen haben kann.
+    /// dessen Original verändert wurde, nachdem sein Löschen begonnen haben kann. Liess sich
+    /// das Original eines fertigen Sperrens nicht ganz löschen, meldet jeder Start das als
+    /// `originalRemains`, bis der Rest weg ist.
     public func recoverPendingOperations() throws -> [RecoveryReport] {
         try journal.pendingFiles().map { file in
             do {
@@ -143,6 +150,8 @@ public struct VaultEngine: Sendable {
                 return .rolledBack
             } catch VaultError.originalChanged(let original) {
                 return .originalChanged(original)
+            } catch VaultError.originalRemains(let folder, let remainder) {
+                return .originalRemains(folder: folder, remainder: remainder)
             }
         }
     }
@@ -211,16 +220,15 @@ public struct VaultEngine: Sendable {
             entry.phase = .discarding
             try journal.write(entry)
         }
-        let files = FileManager.default
-        if files.fileExists(atPath: entry.doomedURL.path) {
+        if FileManager.default.fileExists(atPath: entry.doomedURL.path) {
             try requirePublishedCopy(of: entry)
             if entry.operation == .lock {
                 try requireRecordedOriginal(of: entry, untouched: untouched)
-                // Schon Teil des Löschens: ein Original mit Rechten 0555 liesse sich nicht leeren.
-                RootAttributes.liftRestrictions(from: entry.doomedURL)
+                // Unmittelbar nach der Prüfung, ohne einen Schritt dazwischen.
+                try removeOriginal(of: entry)
+            } else {
+                try FileManager.default.removeItem(at: entry.doomedURL)
             }
-            // Unmittelbar nach der Prüfung, ohne einen Schritt dazwischen.
-            try files.removeItem(at: entry.doomedURL)
         }
         try progress(.sourceRemoved)
         OperationMarker.clear(from: entry.destinationURL)
@@ -230,6 +238,24 @@ public struct VaultEngine: Sendable {
             try access.apply(to: entry.destinationURL)
         }
         try journal.remove(entry)
+    }
+
+    /// Löscht das zur Seite gerückte Original eines gesperrten Ordners.
+    ///
+    /// Vor dem Sperren hat `RemovalCheck` geprüft, dass sich alles löschen lässt. Scheitert
+    /// es trotzdem, etwa weil sich seither der Ordner darüber geändert hat, wirft der Vorgang
+    /// `originalRemains`: das Paket ist vollständig und bleibt, der Rest des Originals bleibt
+    /// am versteckten Namen, das Journal auch. Der nächste Start prüft den Rest wie jedes
+    /// unterbrochene Löschen und versucht es erneut. Hat der Benutzer ihn inzwischen entfernt,
+    /// gibt es nichts mehr zu löschen und der Vorgang ist abgeschlossen.
+    private func removeOriginal(of entry: JournalEntry) throws {
+        // Schon Teil des Löschens: ein Original mit Rechten 0555 liesse sich nicht leeren.
+        RootAttributes.liftRestrictions(from: entry.doomedURL)
+        do {
+            try FileManager.default.removeItem(at: entry.doomedURL)
+        } catch {
+            throw VaultError.originalRemains(folder: entry.source, remainder: entry.doomedURL.path)
+        }
     }
 
     /// Benennt die Kopie an ihren endgültigen Ort um und prüft, dass sie dort liegt. Sie

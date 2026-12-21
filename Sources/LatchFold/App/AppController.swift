@@ -51,12 +51,22 @@ final class AppController {
             do {
                 for report in try await service.start() {
                     Self.logFailure("recovered operation", detail: String(describing: report.outcome))
-                    // Der eine Ausgang, bei dem der Benutzer selbst etwas tun muss.
-                    if case .originalChanged(let original) = report.outcome {
+                    // Die zwei Ausgänge, bei denen der Benutzer selbst etwas tun muss.
+                    switch report.outcome {
+                    case .originalChanged(let original):
                         showAlert(
                             title: loc("recovery.originalChanged.title"),
                             text: loc("recovery.originalChanged.text", original)
                         )
+                    case .originalRemains(let folder, let remainder):
+                        showAlert(
+                            title: loc("recovery.originalRemains.title"),
+                            text: loc(
+                                "recovery.originalRemains.text", (folder as NSString).lastPathComponent, remainder
+                            )
+                        )
+                    default:
+                        break
                     }
                 }
             } catch {
