@@ -6,12 +6,13 @@ import Testing
 @Suite struct SyncLocationDetectorTests {
     private let home = URL(fileURLWithPath: "/Users/test")
 
-    private func detector(domains: [String: String] = [:]) -> SyncLocationDetector {
-        SyncLocationDetector(home: home) { domains[$0.path] }
+    /// Ein Detektor, dem das System nur meldet, was der Test vorgibt.
+    private func detector(domains: [String: String] = [:], ubiquitous: Set<String> = []) -> SyncLocationDetector {
+        SyncLocationDetector(home: home, domainIdentifier: { domains[$0.path] }, isUbiquitous: { ubiquitous.contains($0.path) })
     }
 
     @Test func servicesHaveStableNames() {
-        #expect(SyncService.allCases.map(\.rawValue) == ["iCloudDrive", "dropbox", "oneDrive", "googleDrive"])
+        #expect(SyncService.allCases.map(\.rawValue) == ["iCloudDrive", "dropbox", "oneDrive", "googleDrive", "other"])
     }
 
     @Test(arguments: [
@@ -23,11 +24,16 @@ import Testing
         ("Library/CloudStorage/OneDrive-ContosoAG/Deep/Tax", .oneDrive),
         ("Library/CloudStorage/GoogleDrive-user@example.com/My Drive/Tax", .googleDrive),
         ("Library/CloudStorage/iCloudDrive-iCloudDrive/Tax", .iCloudDrive),
+        ("Library/CloudStorage/Box-Box/Tax", .other),
+        ("Library/CloudStorage/Nextcloud-user@example.com", .other),
         ("Dropbox/Tax", .dropbox),
         ("Dropbox (Personal)/Tax", .dropbox),
         ("OneDrive/Tax", .oneDrive),
         ("OneDrive - Contoso AG/Tax", .oneDrive),
         ("Google Drive/Tax", .googleDrive),
+        ("Nextcloud/Tax", .other),
+        ("ownCloud/Tax", .other),
+        ("MEGA", .other),
     ])
     func knownLocations(relativePath: String, expected: SyncService) {
         #expect(detector().service(for: home.appendingPathComponent(relativePath)) == expected)
@@ -35,18 +41,25 @@ import Testing
 
     @Test(arguments: [
         "Tax", "Projects/Tax", "Library/Application Support/Tax", "Library/CloudStorage",
-        "Library/CloudStorage/Box-Box/Tax", "DropboxOld/Tax",
-        "OneDriveOld/Tax", "Google Drive Backup/Tax", "Library/Mobile Documents Backup/Tax",
+        "DropboxOld/Tax", "OneDriveOld/Tax", "Google Drive Backup/Tax", "Library/Mobile Documents Backup/Tax",
+        "Projects/Dropbox/Tax", "Nextcloud Backup/Tax", "Movies/MEGA",
     ])
     func ordinaryLocations(relativePath: String) {
         #expect(detector().service(for: home.appendingPathComponent(relativePath)) == nil)
     }
 
-    @Test func nothingOutsideTheHomeFolderCounts() {
-        let everywhere = SyncLocationDetector(home: home) { _ in "com.apple.CloudDocs.iCloudDriveFileProvider/x" }
-        #expect(everywhere.service(for: URL(fileURLWithPath: "/Volumes/Stick/Dropbox/Tax")) == nil)
-        #expect(everywhere.service(for: URL(fileURLWithPath: "/Users/testing/Dropbox/Tax")) == nil)
-        #expect(everywhere.service(for: home) == nil)
+    /// Die festen Orte gelten nur unter dem Benutzerordner. Was das System meldet, gilt überall.
+    @Test func outsideTheHomeFolderOnlyTheSystemCounts() {
+        #expect(detector().service(for: URL(fileURLWithPath: "/Volumes/Stick/Dropbox/Tax")) == nil)
+        #expect(detector().service(for: URL(fileURLWithPath: "/Users/testing/Dropbox/Tax")) == nil)
+        #expect(detector().service(for: home) == nil)
+        #expect(detector().service(for: URL(fileURLWithPath: "/")) == nil)
+
+        let external = detector(domains: ["/Volumes/Stick/Cloud": "com.box.desktop.fileprovider/1"])
+        #expect(external.service(for: URL(fileURLWithPath: "/Volumes/Stick/Cloud/Tax")) == .other)
+        #expect(external.service(for: URL(fileURLWithPath: "/Volumes/Stick/Local/Tax")) == nil)
+        let moved = detector(ubiquitous: ["/Volumes/Stick/iCloud"])
+        #expect(moved.service(for: URL(fileURLWithPath: "/Volumes/Stick/iCloud/Tax/2026")) == .iCloudDrive)
     }
 
     /// `~/Documents` in iCloud Drive: der Ordner selbst trägt die Kennung, nicht der Pfad.
@@ -55,6 +68,20 @@ import Testing
         #expect(marked.service(for: home.appendingPathComponent("Documents/Tax/2026")) == .iCloudDrive)
         #expect(marked.service(for: home.appendingPathComponent("Documents")) == .iCloudDrive)
         #expect(marked.service(for: home.appendingPathComponent("Desktop/Tax")) == nil)
+    }
+
+    /// Dasselbe über die Angabe des Systems, wenn die Kennung fehlt: "Schreibtisch und Dokumente".
+    @Test func ubiquitousAncestorCountsAsICloudDrive() {
+        let synced = detector(ubiquitous: ["/Users/test/Documents", "/Users/test/Desktop"])
+        #expect(synced.service(for: home.appendingPathComponent("Documents/Tax/2026")) == .iCloudDrive)
+        #expect(synced.service(for: home.appendingPathComponent("Desktop")) == .iCloudDrive)
+        #expect(synced.service(for: home.appendingPathComponent("Pictures/Tax")) == nil)
+        // Eine Kennung geht vor: sie nennt den Dienst.
+        let both = detector(
+            domains: ["/Users/test/Documents": "com.microsoft.OneDrive-mac.FileProvider/x"],
+            ubiquitous: ["/Users/test/Documents"]
+        )
+        #expect(both.service(for: home.appendingPathComponent("Documents/Tax")) == .oneDrive)
     }
 
     @Test(arguments: [
@@ -67,22 +94,25 @@ import Testing
         ("OneDrive-Personal", .oneDrive),
         ("com.google.drivefs.fpext/123", .googleDrive),
         ("GoogleDrive-user@example.com", .googleDrive),
+        ("com.box.desktop.fileprovider", .other),
+        ("Nextcloud", .other),
     ])
     func domainIdentifiers(identifier: String, expected: SyncService) {
         #expect(SyncLocationDetector.service(forDomainIdentifier: identifier) == expected)
     }
 
-    @Test(arguments: ["", "com.box.desktop.fileprovider", "Nextcloud"])
-    func unknownDomainIdentifiers(identifier: String) {
-        #expect(SyncLocationDetector.service(forDomainIdentifier: identifier) == nil)
+    @Test func anEmptyDomainIdentifierIsNoService() {
+        #expect(SyncLocationDetector.service(forDomainIdentifier: "") == nil)
     }
 
     @Test func relativePathRules() {
         #expect(SyncLocationDetector.service(forRelativePath: []) == nil)
         #expect(SyncLocationDetector.service(forRelativePath: ["Dropbox"]) == .dropbox)
+        #expect(SyncLocationDetector.service(forRelativePath: ["Nextcloud"]) == .other)
+        #expect(SyncLocationDetector.service(forRelativePath: ["Tax"]) == nil)
         #expect(SyncLocationDetector.service(forRelativePath: ["Library", "Mobile Documents"]) == .iCloudDrive)
         #expect(SyncLocationDetector.service(forRelativePath: ["Library", "CloudStorage", "OneDrive-x"]) == .oneDrive)
-        #expect(SyncLocationDetector.service(forRelativePath: ["Library", "CloudStorage", "Box-Box"]) == nil)
+        #expect(SyncLocationDetector.service(forRelativePath: ["Library", "CloudStorage", "Box-Box"]) == .other)
         #expect(SyncLocationDetector.service(forRelativePath: ["Library", "CloudStorage", "OneDrive-x", "Tax"]) == nil)
         #expect(SyncLocationDetector.service(forRelativePath: ["Library", "Preferences"]) == nil)
     }
@@ -107,7 +137,32 @@ import Testing
         }
     }
 
-    /// Die Vorgaben: echter Benutzerordner, echtes Attribut. Der temporäre Ordner liegt nicht darunter.
+    /// Ein gewöhnlicher Ordner liegt nicht in iCloud, ein fehlender auch nicht.
+    @Test func asksTheSystemWhetherAFolderIsInICloud() throws {
+        try withSandbox { sandbox in
+            #expect(!SyncLocationDetector.readIsUbiquitous(sandbox.root))
+            #expect(!SyncLocationDetector.readIsUbiquitous(sandbox.url("missing")))
+        }
+    }
+
+    /// Ein symbolischer Link in einen abgeglichenen Bereich zählt wie sein Ziel, auf dem Weg
+    /// zum Ordner und als Ordner selbst.
+    @Test func symbolicLinksAreResolvedFirst() throws {
+        try withSandbox { sandbox in
+            let target = sandbox.url("Dropbox/Tax/2026")
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            let projects = sandbox.url("Projects")
+            try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+            let link = projects.appendingPathComponent("Shortcut")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: sandbox.url("Dropbox/Tax"))
+            let detector = SyncLocationDetector(home: sandbox.root, domainIdentifier: { _ in nil }, isUbiquitous: { _ in false })
+            #expect(detector.service(for: link) == .dropbox)
+            #expect(detector.service(for: link.appendingPathComponent("2026")) == .dropbox)
+            #expect(detector.service(for: projects) == nil)
+        }
+    }
+
+    /// Die Vorgaben: echter Benutzerordner, echte Abfragen. Der temporäre Ordner liegt nicht darunter.
     @Test func defaultsUseTheRealHomeFolder() throws {
         try withSandbox { sandbox in
             #expect(SyncLocationDetector().service(for: sandbox.root) == nil)

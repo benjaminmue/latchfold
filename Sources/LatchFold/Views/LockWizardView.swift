@@ -26,7 +26,7 @@ struct LockWizardView: View {
     @ViewBuilder private var content: some View {
         switch model.step {
         case .notice:
-            notice
+            NoticeBox(kind: .info, text: loc("wizard.notice.folderAccess"))
         case .password:
             Text(loc("wizard.password.intro")).fixedSize(horizontal: false, vertical: true)
             NewPasswordFields(input: $model.input, onSubmit: advance)
@@ -48,15 +48,6 @@ struct LockWizardView: View {
         case .failed(let reason):
             OutcomeView(symbol: "xmark.octagon.fill", tint: .red,
                         title: loc("wizard.failed.title", model.folderName), detail: reason.message)
-        }
-    }
-
-    @ViewBuilder private var notice: some View {
-        if let service = model.advice.syncService {
-            NoticeBox(kind: .warning, text: loc("wizard.notice.sync", service.displayName))
-        }
-        if model.advice.needsFolderAccessPrompt {
-            NoticeBox(kind: .info, text: loc("wizard.notice.folderAccess"))
         }
     }
 

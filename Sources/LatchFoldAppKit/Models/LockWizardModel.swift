@@ -4,11 +4,12 @@ import LatchFoldCore
 import LatchFoldEngine
 
 /// Zustand des Sperr-Assistenten: Hinweis, Passwort, Bestätigung, Wiederherstellungscodes,
-/// dann das Sperren selbst.
+/// dann das Sperren selbst. Für einen Ordner im Bereich eines Cloud-Dienstes beginnt er gleich
+/// mit der Ablehnung und fragt nach nichts.
 @MainActor
 public final class LockWizardModel: ObservableObject {
     public enum Step: Equatable, Sendable {
-        /// Warnung vor Cloud-Ordnern und Ankündigung der Abfrage von macOS. Nur bei Bedarf.
+        /// Ankündigung der Abfrage von macOS für Dokumente und Schreibtisch. Nur bei Bedarf.
         case notice
         case password
         case acknowledgement
@@ -38,7 +39,11 @@ public final class LockWizardModel: ObservableObject {
         self.folder = folder
         self.advice = advice
         self.service = service
-        step = advice.hasNotice ? .notice : .password
+        if let syncService = advice.syncService {
+            step = .failed(.syncedLocation(syncService))
+        } else {
+            step = advice.hasNotice ? .notice : .password
+        }
     }
 
     public var folderName: String {

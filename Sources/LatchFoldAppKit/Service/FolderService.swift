@@ -14,6 +14,8 @@ public enum FolderServiceError: Error, Equatable, Sendable {
     case touchIDUnavailable
     case appPasswordAlreadySet
     case appPasswordNotSet
+    /// Der Ordner liegt im Bereich eines Cloud-Dienstes und wird deshalb nicht gesperrt.
+    case syncedLocation(SyncService)
 }
 
 /// Ein geschützter Ordner, wie die Oberfläche ihn zeigt.

@@ -32,6 +32,8 @@ extension FailureReason {
             loc("password.mismatch")
         case .offline:
             loc("failure.offline")
+        case .syncedLocation(let service):
+            service.displayName.map { loc("failure.syncedLocation", $0) } ?? loc("failure.syncedLocation.generic")
         case .other(let detail):
             loc("failure.unexpected", detail)
         }
@@ -50,12 +52,14 @@ extension FolderState {
 }
 
 extension SyncService {
-    var displayName: String {
+    /// Name des Dienstes. `nil`, wenn LatchFold nur weiss, dass der Ordner abgeglichen wird.
+    var displayName: String? {
         switch self {
         case .iCloudDrive: "iCloud Drive"
         case .dropbox: "Dropbox"
         case .oneDrive: "OneDrive"
         case .googleDrive: "Google Drive"
+        case .other: nil
         }
     }
 }

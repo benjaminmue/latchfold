@@ -200,7 +200,7 @@ final class TestWorld: @unchecked Sendable {
             scanOpenFiles: { [openFiles] folder in
                 OpenFilesReport(processNames: openFiles.value[folder.path] ?? [])
             },
-            syncDetector: SyncLocationDetector(home: home, domainIdentifier: { _ in nil }),
+            syncDetector: SyncLocationDetector(home: home, domainIdentifier: { _ in nil }, isUbiquitous: { _ in false }),
             home: home,
             finderEventsAvailable: { [finderEvents] in finderEvents.value },
             publish: { [broadcasts] broadcast in broadcasts.update { $0.append(broadcast) } },

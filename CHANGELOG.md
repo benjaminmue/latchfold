@@ -15,6 +15,7 @@ First release.
 - Auto-lock on sleep, screen lock, restart and logout, and after a configurable time without use.
 - Settings window behind the app password or Touch ID: folder list, wrong-password policy, auto-lock, security and updates.
 - Updates through Sparkle from GitHub Releases: a weekly check that can be switched off, "Check now", and the date of the last check. The feed and every update are verified with an EdDSA signature. No system profile is sent.
+- Folders in iCloud Drive (including synced Desktop and Documents), OneDrive, Dropbox, Google Drive and other synced locations are refused with an explanation: sync clients change files while they are locked and create conflicting copies.
 - English and German.
 
 ### Security

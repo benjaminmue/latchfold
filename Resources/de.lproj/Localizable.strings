@@ -54,7 +54,6 @@
 "wizard.windowTitle" = "Mit LatchFold sperren";
 "wizard.title" = "«%@» sperren";
 "wizard.step" = "Schritt %d von 3";
-"wizard.notice.sync" = "Dieser Ordner liegt in %@. Sperre ihn nur, wenn es in Ordnung ist, dass die abgeglichenen Kopien in der Cloud und auf anderen Geräten zu einem verschlüsselten Paket werden, das nur LatchFold auf einem Mac öffnen kann. Bereits unverschlüsselt hochgeladene Dateien können im Versionsverlauf des Dienstes bleiben.";
 "wizard.notice.folderAccess" = "Dieser Ordner liegt in Dokumente oder auf dem Schreibtisch. macOS fragt ein Mal, ob LatchFold darauf zugreifen darf. Wähle «Erlauben».";
 "wizard.password.intro" = "Wähle ein Passwort für diesen Ordner. Du brauchst es bei jedem Entsperren.";
 "wizard.warning" = "LatchFold kann dein Passwort weder anzeigen noch zurücksetzen. Ohne Passwort und ohne Wiederherstellungscode ist der Inhalt dieses Ordners endgültig verloren.";
@@ -125,6 +124,8 @@
 "failure.sourceChanged" = "Der Ordner hat sich während des Sperrens geändert. Es ging nichts verloren. Versuche es erneut.";
 "failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
 "failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";
+"failure.syncedLocation" = "LatchFold kann keine Ordner in %@ sperren. Sync-Dienste ändern Dateien während des Sperrens und können Konfliktkopien anlegen. Verschiebe den Ordner an einen Ort, der nicht synchronisiert wird, zum Beispiel in deinen Benutzerordner, und sperre ihn dort.";
+"failure.syncedLocation.generic" = "LatchFold kann keine Ordner in einem synchronisierten Ordner sperren. Sync-Dienste ändern Dateien während des Sperrens und können Konfliktkopien anlegen. Verschiebe den Ordner an einen Ort, der nicht synchronisiert wird, zum Beispiel in deinen Benutzerordner, und sperre ihn dort.";
 "failure.unexpected" = "Unerwarteter Fehler: %@";
 "recovery.originalChanged.title" = "Ein Ordner wurde nach dem Sperren verändert";
 "recovery.originalChanged.text" = "Das Original eines gesperrten Ordners wurde verändert, bevor LatchFold es entfernt hatte. Es wurde nichts gelöscht, und die gesperrte Kopie ist vollständig.\n\nDas veränderte Original liegt noch hier, in Finder ausgeblendet:\n%@\n\nVerschiebe es an einen anderen Ort oder lösche es. LatchFold schliesst das Sperren dann beim nächsten Start ab.";

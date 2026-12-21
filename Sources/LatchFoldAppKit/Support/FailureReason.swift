@@ -23,6 +23,8 @@ public enum FailureReason: Equatable, Sendable {
     case volumeReplaced
     /// Das Paket ist nicht erreichbar.
     case offline
+    /// Der Ordner liegt im Bereich eines Cloud-Dienstes. LatchFold sperrt dort nicht.
+    case syncedLocation(SyncService)
     case other(String)
 
     public init(_ error: any Error) {
@@ -51,6 +53,8 @@ public enum FailureReason: Equatable, Sendable {
             self = .passwordMismatch
         case FolderServiceError.folderOffline:
             self = .offline
+        case FolderServiceError.syncedLocation(let service):
+            self = .syncedLocation(service)
         default:
             self = .other(String(describing: error))
         }

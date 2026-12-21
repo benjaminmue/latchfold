@@ -59,6 +59,23 @@ import Testing
         #expect(lookedUp.subtracting(known) == [])
     }
 
+    /// Die Ablehnung für Cloud-Ordner: mit Namen des Dienstes und ohne, in beiden Sprachen,
+    /// mit Grund und Ausweg. Die frühere Warnung, die das Sperren noch zuliess, gibt es nicht mehr.
+    @Test(arguments: [
+        ("en", "LatchFold cannot lock folders in ", "conflicting copies", "your home folder"),
+        ("de", "LatchFold kann keine Ordner in ", "Konfliktkopien", "deinen Benutzerordner"),
+    ])
+    func syncedFoldersAreRefusedInWords(language: String, start: String, reason: String, advice: String) throws {
+        let texts = try Self.strings("Resources/\(language).lproj/Localizable.strings")
+        let named = try #require(texts["failure.syncedLocation"])
+        let generic = try #require(texts["failure.syncedLocation.generic"])
+        #expect(named.hasPrefix(start + "%@") && Self.placeholders(in: generic).isEmpty)
+        for text in [named, generic] {
+            #expect(text.hasPrefix(start) && text.contains(reason) && text.contains(advice))
+        }
+        #expect(texts["wizard.notice.sync"] == nil)
+    }
+
     @Test func extensionTextsCoverEveryMenuAction() throws {
         let texts = try Self.strings("Resources/Extension/en.lproj/Localizable.strings")
         #expect(Set(texts.keys) == Set(BridgeAction.allCases.map(\.titleKey) + ["badge.unlocked"]))

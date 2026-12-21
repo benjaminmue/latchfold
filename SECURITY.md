@@ -54,7 +54,7 @@ Out of scope, because the README states these as known limits of the design:
 - **Reading an unlocked folder.** While a folder is unlocked, anything running under your user account can read it.
 - **An attacker who already controls the user account or the Mac** (malware running as the user, a keylogger, root, physical access to an unlocked session).
 - **Finder showing the unlocked folder as a volume**, including "Eject" and "Erase Disk...".
-- **Sync clients** uploading files from an unlocked folder inside iCloud Drive, Dropbox, OneDrive or Google Drive.
+- **Sync clients.** LatchFold refuses to lock folders in iCloud Drive, OneDrive, Dropbox, Google Drive and other synced locations. A sync tool that macOS does not know about, or a locked folder moved into a synced location afterwards, is outside what it can check. A way to make LatchFold lock a folder in a location it does recognize as synced is in scope.
 - **Gatekeeper warnings.** Builds are ad-hoc signed and not notarized, because there is no Apple Developer account behind the project yet.
 - Vulnerabilities in macOS itself, in `diskutil` / `hdiutil` disk images or in the Secure Enclave. Please report those to Apple. If LatchFold uses them in an unsafe way, that is in scope.
 

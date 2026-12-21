@@ -54,7 +54,6 @@
 "wizard.windowTitle" = "Lock with LatchFold";
 "wizard.title" = "Lock “%@”";
 "wizard.step" = "Step %d of 3";
-"wizard.notice.sync" = "This folder is in %@. Lock it only if you accept that the synced copies in the cloud and on other devices become an encrypted package that only LatchFold on a Mac can open. Files already uploaded in plain form may remain in the version history of the service.";
 "wizard.notice.folderAccess" = "This folder is in Documents or Desktop. macOS will ask once whether LatchFold may access it. Choose “Allow”.";
 "wizard.password.intro" = "Choose a password for this folder. You need it every time you unlock the folder.";
 "wizard.warning" = "LatchFold cannot show or reset your password. Without the password and without a recovery code, the contents of this folder are lost for good.";
@@ -125,6 +124,8 @@
 "failure.sourceChanged" = "The folder changed while it was being locked. Nothing was lost; try again.";
 "failure.notAFolder" = "This is not an ordinary folder.";
 "failure.offline" = "The folder cannot be reached. Is its drive connected?";
+"failure.syncedLocation" = "LatchFold cannot lock folders in %@. Sync services change files while they are locked and can create conflicting copies. Move the folder to a place that is not synced, for example your home folder, and lock it there.";
+"failure.syncedLocation.generic" = "LatchFold cannot lock folders in a synced folder. Sync services change files while they are locked and can create conflicting copies. Move the folder to a place that is not synced, for example your home folder, and lock it there.";
 "failure.unexpected" = "Unexpected error: %@";
 "recovery.originalChanged.title" = "A folder was changed after it was locked";
 "recovery.originalChanged.text" = "The original of a locked folder was changed before LatchFold had removed it. Nothing was deleted, and the locked copy is intact.\n\nThe changed original is still here, hidden in Finder:\n%@\n\nMove it to another place or delete it. LatchFold then finishes locking at the next start.";

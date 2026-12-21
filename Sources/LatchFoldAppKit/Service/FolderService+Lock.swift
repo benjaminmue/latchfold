@@ -4,7 +4,7 @@ import LatchFoldEngine
 
 /// Was der Assistent vor dem Sperren eines Ordners wissen muss.
 public struct LockAdvice: Equatable, Sendable {
-    /// Der Ordner liegt im Bereich eines Cloud-Dienstes.
+    /// Der Ordner liegt im Bereich eines Cloud-Dienstes. Dann wird er nicht gesperrt.
     public let syncService: SyncService?
     /// macOS fragt beim ersten Zugriff einmal nach der Erlaubnis für diesen Ordner.
     public let needsFolderAccessPrompt: Bool
@@ -18,7 +18,7 @@ public struct LockAdvice: Equatable, Sendable {
 
     /// Ob es vor dem ersten Schritt etwas zu sagen gibt.
     public var hasNotice: Bool {
-        syncService != nil || needsFolderAccessPrompt
+        needsFolderAccessPrompt
     }
 }
 
@@ -72,11 +72,16 @@ extension FolderService {
         )
     }
 
-    /// Sperrt den Ordner und nimmt ihn ins Register auf.
+    /// Sperrt den Ordner und nimmt ihn ins Register auf. Ein Ordner im Bereich eines
+    /// Cloud-Dienstes wird abgelehnt, bevor etwas entsteht. Der Assistent lehnt schon beim
+    /// Öffnen ab, hier gilt es für jeden Aufrufer.
     @discardableResult
     public func lock(
         folder: URL, vault: PendingVault, progress: @escaping @Sendable (VaultStep) -> Void = { _ in }
     ) throws -> FolderSummary {
+        if let service = environment.syncDetector.service(for: folder) {
+            throw FolderServiceError.syncedLocation(service)
+        }
         let package = try environment.vault.lock(
             folder: folder, header: vault.header, folderKey: vault.folderKey, progress: progress
         )

@@ -1,4 +1,5 @@
 import Foundation
+import LatchFoldBridge
 import LatchFoldCore
 import LatchFoldEngine
 import LatchFoldTestSupport
@@ -72,6 +73,35 @@ import Testing
         #expect(wizard.step == .password && wizard.canGoBack)
         wizard.goBack()
         #expect(wizard.step == .notice)
+    }
+
+    /// Ein Ordner in einem Cloud-Ordner: der Assistent beginnt mit der Ablehnung, fragt nach
+    /// nichts und legt nichts an. Der Weg dorthin ist derselbe wie aus dem Finder: die URL.
+    @Test func refusesAFolderInsideASyncedFolderBeforeAskingForAnything() async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try world.makeFolder("Dropbox/Tax")
+        let link = try #require(BridgeRequest(action: .lock, path: folder.path).url)
+        #expect(await world.service.route(.url(link)) == .lockWizard(folder: folder))
+
+        let wizard = await model(world, folder: folder)
+        #expect(wizard.step == .failed(.syncedLocation(.dropbox)))
+        #expect(wizard.numberedStep == nil && !wizard.canContinue && !wizard.canGoBack)
+        wizard.input.password = TestWorld.password
+        wizard.input.confirmation = TestWorld.password
+        await wizard.advance()
+        wizard.goBack()
+        #expect(wizard.step == .failed(.syncedLocation(.dropbox)))
+        #expect(wizard.recoveryCodes.isEmpty)
+        #expect(await world.service.folders().isEmpty)
+        #expect(world.exists(folder) && !world.exists(world.package("Dropbox/Tax").url))
+
+        // Auch mit der Ankündigung für Dokumente geht die Ablehnung vor.
+        let documents = await model(
+            world, folder: folder,
+            advice: LockAdvice(syncService: .iCloudDrive, needsFolderAccessPrompt: true, touchIDAvailable: true)
+        )
+        #expect(documents.step == .failed(.syncedLocation(.iCloudDrive)))
     }
 
     /// Ohne nutzbare Touch ID entsteht kein Slot, auch wenn das Häkchen noch auf seiner Vorgabe steht.

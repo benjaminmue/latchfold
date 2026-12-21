@@ -131,6 +131,30 @@ import Testing
 }
 
 @Suite struct FolderServiceLockTests {
+    /// Auch wer den Assistenten umgeht, sperrt in einem Cloud-Ordner nichts: es entsteht kein
+    /// Paket, kein Eintrag im Register, und der Ordner bleibt, wie er ist.
+    @Test(arguments: [
+        ("Dropbox/Tax", SyncService.dropbox),
+        ("Library/Mobile Documents/com~apple~CloudDocs/Tax", .iCloudDrive),
+        ("Library/CloudStorage/OneDrive-Personal/Tax", .oneDrive),
+        ("Library/CloudStorage/Box-Box/Tax", .other),
+    ])
+    func lockingInsideASyncedFolderIsRefused(relativePath: String, expected: SyncService) async throws {
+        let world = try TestWorld()
+        try await world.setUp()
+        let folder = try world.makeFolder(relativePath)
+        let vault = try await world.service.makeVault(
+            password: TestWorld.password, confirmation: TestWorld.password, folderName: "Tax", allowTouchID: false
+        )
+        await #expect(throws: FolderServiceError.syncedLocation(expected)) {
+            try await world.service.lock(folder: folder, vault: vault)
+        }
+        #expect(FailureReason(FolderServiceError.syncedLocation(expected)) == .syncedLocation(expected))
+        #expect(await world.service.folders().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+        #expect(!FileManager.default.fileExists(atPath: world.package(relativePath).url.path))
+    }
+
     @Test func adviceNamesSyncFoldersAndConsentFolders() async throws {
         let world = try TestWorld()
         let plain = await world.service.advice(forLocking: world.home.appendingPathComponent("Projects/Tax"))
@@ -143,8 +167,11 @@ import Testing
         #expect(await !world.service.advice(forLocking: world.home.appendingPathComponent("Documents")).hasNotice)
         #expect(await !world.service.advice(forLocking: world.home.appendingPathComponent("Documents 2/Tax")).hasNotice)
 
+        // Ein Cloud-Ordner ist kein Hinweis mehr: der Assistent lehnt ihn ab.
         let dropbox = await world.service.advice(forLocking: try world.makeFolder("Dropbox/Tax"))
-        #expect(dropbox.syncService == .dropbox && dropbox.hasNotice)
+        #expect(dropbox.syncService == .dropbox && !dropbox.hasNotice)
+        let synced = LockAdvice(syncService: .other, needsFolderAccessPrompt: true, touchIDAvailable: false)
+        #expect(synced.hasNotice)
 
         world.touchID.value = nil
         #expect(await !world.service.advice(forLocking: world.home).touchIDAvailable)
