@@ -214,14 +214,17 @@ Builds never stand in for the installed app. The folders in `dist/` end in `.noi
 
 ### Releases
 
-A release is built by `.github/workflows/release.yml` when a tag `v<version>` is pushed. The same steps run locally:
+A release is built by `.github/workflows/release.yml` when a tag `v<version>` is pushed. The version is raised in `Resources/Info.plist`, `Resources/Extension/Info.plist` and a new top section of `CHANGELOG.md` (a test checks that all three agree), merged into `main` through a pull request, and the tag is set on that merge. The same steps run locally:
 
 ```sh
+version=0.1.1
 scripts/build-app.sh --distribution
 scripts/make-dmg.sh
-scripts/changelog-section.sh 0.1.0 > /tmp/notes.md
-scripts/make-appcast.sh dist/LatchFold-0.1.0.dmg 0.1.0 /tmp/notes.md
+scripts/changelog-section.sh "$version" > /tmp/notes.md
+scripts/make-appcast.sh "dist/LatchFold-$version.dmg" "$version" /tmp/notes.md
 ```
+
+- **The build number.** It is the number of commits on the built branch (`git rev-list --count HEAD`), and Sparkle offers an update only for a higher build number than the installed one. The release and CI workflows therefore check out the whole history, and `scripts/build-app.sh --distribution` stops on a shallow clone. 0.1.0 was built from a shallow clone and carries build number 1.
 
 - **The update key.** `Resources/SparklePublicKey.txt` holds the public EdDSA key that every installed copy trusts. `scripts/build-app.sh --distribution` stops before building while that file holds the placeholder, so no release can ship without it. A plain `scripts/build-app.sh` still builds, without an update feed, and the app then shows that updates are not available. The key pair is made once with `scripts/sparkle-generate-key.sh`. The private key stays in the login keychain of the maintainer and, for the release workflow, in the repository secret `SPARKLE_ED_PRIVATE_KEY`. It is in no file of this repository. Losing it means installed copies can no longer be updated, so it needs a backup.
 - **Sparkle inside the bundle.** `Sparkle.framework` is copied to `Contents/Frameworks` and everything is signed from the inside out: Sparkle's XPC services, its updater app, `Autoupdate`, the framework, the Finder extension, then the app. All ad-hoc, with the hardened runtime. With an ad-hoc signature the hardened runtime would refuse to load the framework, since neither side has a Team ID. The app therefore carries exactly one entitlement, `com.apple.security.cs.disable-library-validation` (`Resources/LatchFold.entitlements`). The Finder extension does not load Sparkle and keeps only its sandbox entitlements. Because the app can no longer have the system check who signed a library, `scripts/library-search-paths.sh` removes every library search path from the programs except the system's Swift folder and the bundle's own `Frameworks` folder.
@@ -244,7 +247,7 @@ scripts/install-local.sh
 
 The app goes to `~/Applications`, without administrator rights. Enable the Finder extension under System Settings > General > Login Items & Extensions, or with `pluginkit -e use -i ch.bebamu.latchfold.finder`. LatchFold has no Dock icon and no menu bar item: it runs in the background, shows a window only when needed, and opens its settings when you start it from `~/Applications`.
 
-`scripts/uninstall-local.sh` quits the app, removes the login item, disables the extension and deletes the app. It never touches locked folders or the settings in `~/Library/Application Support/LatchFold`.
+`scripts/uninstall-local.sh` quits the app, removes the login item, disables the extension and deletes the app. It never touches locked folders or the settings in `~/Library/Application Support/LatchFold`. A release installed from the disk image in `/Applications` shares the bundle and extension identifiers with a local build. While it is there, the script quits only the process of the local build and leaves the extension and the login item alone. Both copies read the same settings.
 
 ## Contributing
 
