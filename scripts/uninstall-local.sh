@@ -1,8 +1,9 @@
 #!/bin/bash
 # Removes the LatchFold installed by scripts/install-local.sh.
 #
-#   - quits the running app (it locks all unlocked folders first),
-#   - removes the login item, disables and unregisters the Finder extension,
+#   - quits the running copy from ~/Applications (it locks all unlocked folders first),
+#   - removes the login item, disables and unregisters the Finder extension (the login item
+#     and the disabling are skipped while /Applications/LatchFold.app is installed),
 #   - unregisters the app from Launch Services and deletes ~/Applications/LatchFold.app.
 #
 # Never touched: your locked folders (.latchfold packages) and the settings in
@@ -20,9 +21,14 @@ readonly APPEX="$TARGET/Contents/PlugIns/LatchFoldFinder.appex"
 readonly EXTENSION_ID="ch.bebamu.latchfold.finder"
 readonly LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
-if pgrep -f "$BINARY" > /dev/null; then
+# The release from the disk image (/Applications/LatchFold.app) has the same bundle identifier
+# and extension identifier. Everything that goes by identifier is skipped while it is there.
+readonly OTHER_COPY="/Applications/LatchFold.app"
+
+if pid="$(pgrep -f "$BINARY" | head -n 1)"; [[ -n $pid ]]; then
     echo "Quitting the running LatchFold..."
-    osascript -e 'tell application id "ch.bebamu.latchfold" to quit' || true
+    # Asks exactly this process to quit, as the menu would; it locks all unlocked folders first.
+    osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid).terminate" > /dev/null || true
     for _ in $(seq 1 20); do
         pgrep -f "$BINARY" > /dev/null || break
         sleep 0.5
@@ -33,9 +39,13 @@ if pgrep -f "$BINARY" > /dev/null; then
     fi
 fi
 
-pluginkit -e ignore -i "$EXTENSION_ID" 2> /dev/null || true
+if [[ -d $OTHER_COPY ]]; then
+    echo "$OTHER_COPY stays installed: its Finder extension and login item are left as they are."
+else
+    pluginkit -e ignore -i "$EXTENSION_ID" 2> /dev/null || true
+fi
 if [[ -d $TARGET ]]; then
-    "$BINARY" --unregister-login-item || true
+    [[ -d $OTHER_COPY ]] || "$BINARY" --unregister-login-item || true
     pluginkit -r "$APPEX" 2> /dev/null || true
     "$LSREGISTER" -u "$TARGET" || true
     rm -rf "$TARGET"
