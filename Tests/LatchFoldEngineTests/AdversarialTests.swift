@@ -69,7 +69,7 @@ import Testing
             #expect(!exists(VaultPackage(protecting: folder).url))
             #expect(!exists(plan.entry.stagingURL))
             #expect(!MountTable.isMountpoint(plan.entry.mountpointURL))
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
         }
     }
 

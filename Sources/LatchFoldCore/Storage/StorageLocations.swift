@@ -26,6 +26,12 @@ public struct StorageLocations: Equatable, Sendable {
         directory.appendingPathComponent("config-key.json")
     }
 
+    /// Schlüssel, der die Journale authentifiziert, gewickelt an den Hardware-Schlüssel. Liegt
+    /// neben dem Ordner der Journale und nicht darin: dort zählt jede `.json` als Vorgang.
+    public var journalKey: URL {
+        directory.appendingPathComponent("journal-key.json")
+    }
+
     /// Ordner für die Journale laufender Sperr- und Entschutz-Vorgänge.
     public var journal: URL {
         directory.appendingPathComponent("journal", isDirectory: true)

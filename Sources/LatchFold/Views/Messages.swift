@@ -22,6 +22,8 @@ extension FailureReason {
             loc("failure.volumeReplaced")
         case .verificationFailed:
             loc("failure.verificationFailed")
+        case .sourceChanged:
+            loc("failure.sourceChanged")
         case .notAFolder:
             loc("failure.notAFolder")
         case .passwordTooShort(let minimum):

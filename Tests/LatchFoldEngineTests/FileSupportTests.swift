@@ -429,3 +429,119 @@ import Testing
         }
     }
 }
+
+@Suite struct TreeFingerprintTests {
+    @Test func unchangedTreeHasTheSameValue() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let first = try TreeFingerprint.scan(folder)
+            #expect(first.count == 32)
+            // Lesen ändert nichts: weder ein Verzeichnis mit Inhalt noch das Kopieren.
+            _ = try TreeManifest.scan(folder, hashing: true)
+            try FileManager.default.copyItem(at: folder, to: sandbox.url("copy"))
+            #expect(try TreeFingerprint.scan(folder) == first)
+            // Eine Kopie hat andere Dateinummern und Zeiten und ist deshalb nicht dasselbe.
+            #expect(try TreeFingerprint.scan(sandbox.url("copy")) != first)
+        }
+    }
+
+    /// Die Wurzel zählt nicht mit: der Ordner darf umbenannt werden.
+    @Test func renamingTheRootKeepsTheValue() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let first = try TreeFingerprint.scan(folder)
+            try FileManager.default.moveItem(at: folder, to: sandbox.url(".moved aside"))
+            #expect(try TreeFingerprint.scan(sandbox.url(".moved aside")) == first)
+        }
+    }
+
+    @Test(arguments: SourceChange.allCases)
+    func everyChangeGivesAnotherValue(change: SourceChange) throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            let first = try TreeFingerprint.scan(folder)
+            try change.apply(to: folder)
+            #expect(try TreeFingerprint.scan(folder) != first)
+        }
+    }
+
+    /// Ein leerer Ordner hat einen Wert, und er ist ein anderer als der eines gefüllten.
+    @Test func emptyFolder() throws {
+        try withSandbox { sandbox in
+            try FileManager.default.createDirectory(at: sandbox.url("empty"), withIntermediateDirectories: false)
+            let empty = try TreeFingerprint.scan(sandbox.url("empty"))
+            #expect(empty == Data(SHA256.hash(data: Data())))
+            #expect(try TreeFingerprint.scan(sandbox.makeFolder()) != empty)
+        }
+    }
+
+    /// Nur ein echter Ordner hat einen Wert. Einem Link wird auch an der Wurzel nicht gefolgt.
+    @Test func rootMustBeARealFolder() throws {
+        try withSandbox { sandbox in
+            let folder = try sandbox.makeFolder()
+            try FileManager.default.createSymbolicLink(at: sandbox.url("alias"), withDestinationURL: folder)
+            try Data().write(to: sandbox.url("file"))
+            for name in ["alias", "file", "missing"] {
+                #expect(throws: (any Error).self, "\(name)") { try TreeFingerprint.scan(sandbox.url(name)) }
+            }
+        }
+    }
+}
+
+@Suite struct OperationMarkerTests {
+    @Test func setCheckClear() throws {
+        try withSandbox { sandbox in
+            let directory = sandbox.url("staging")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let id = UUID()
+            #expect(!OperationMarker.isSet(id, on: directory))
+            try OperationMarker.set(id, on: directory)
+            #expect(OperationMarker.isSet(id, on: directory))
+            #expect(!OperationMarker.isSet(UUID(), on: directory))
+
+            // Die Marke wandert beim Umbenennen mit.
+            let moved = sandbox.url("published")
+            try FileManager.default.moveItem(at: directory, to: moved)
+            #expect(OperationMarker.isSet(id, on: moved) && !OperationMarker.isSet(id, on: directory))
+
+            OperationMarker.clear(from: moved)
+            #expect(!OperationMarker.isSet(id, on: moved))
+            // Fehlt die Marke oder der Ordner, geschieht nichts.
+            OperationMarker.clear(from: moved)
+            OperationMarker.clear(from: sandbox.url("missing"))
+        }
+    }
+
+    /// Die Marke gilt nur an einem echten Ordner und nur mit genau dem erwarteten Wert.
+    @Test func onlyARealFolderWithTheExactValueCounts() throws {
+        try withSandbox { sandbox in
+            let files = FileManager.default
+            let id = UUID()
+            let directory = sandbox.url("marked")
+            try files.createDirectory(at: directory, withIntermediateDirectories: false)
+            try OperationMarker.set(id, on: directory)
+
+            try files.createSymbolicLink(at: sandbox.url("alias"), withDestinationURL: directory)
+            #expect(!OperationMarker.isSet(id, on: sandbox.url("alias")))
+            #expect(OperationMarker.isSet(id, on: directory))
+
+            let file = sandbox.url("file")
+            try Data().write(to: file)
+            try OperationMarker.set(id, on: file)
+            #expect(!OperationMarker.isSet(id, on: file))
+            #expect(!OperationMarker.isSet(id, on: sandbox.url("missing")))
+
+            for value in [id.uuidString + "x", String(id.uuidString.dropLast()), ""] {
+                let bytes = Array(value.utf8)
+                #expect(setxattr(directory.path, OperationMarker.attributeName, bytes, bytes.count, 0, 0) == 0)
+                #expect(!OperationMarker.isSet(id, on: directory), "\(value)")
+            }
+        }
+    }
+
+    @Test func settingOnAMissingFolderThrows() throws {
+        try withSandbox { sandbox in
+            #expect(throws: (any Error).self) { try OperationMarker.set(UUID(), on: sandbox.url("missing")) }
+        }
+    }
+}

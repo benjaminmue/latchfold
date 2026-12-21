@@ -182,6 +182,8 @@ private func permissions(of url: URL) throws -> Int {
         #expect(locations.configuration.path == "/tmp/x/config.bin")
         #expect(locations.configurationKey.path == "/tmp/x/config-key.json")
         #expect(locations.journal.path == "/tmp/x/journal")
+        // Neben dem Ordner der Journale, nicht darin.
+        #expect(locations.journalKey.path == "/tmp/x/journal-key.json")
         #expect(locations == StorageLocations(directory: URL(fileURLWithPath: "/tmp/x")))
     }
 

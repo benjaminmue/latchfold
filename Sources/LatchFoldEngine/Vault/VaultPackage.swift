@@ -25,6 +25,15 @@ public enum VaultError: Error, Equatable, Sendable {
     case mountpointOccupied(String)
     /// Ein Journal verweist auf Pfade, die nicht zu einem Vorgang von LatchFold passen.
     case journalInconsistent(String)
+    /// Ein Journal trägt keinen gültigen Prüfwert: es stammt nicht von LatchFold auf diesem Mac,
+    /// wurde verändert, oder sein Schlüssel fehlt. Die Wiederherstellung rührt dann nichts an.
+    case journalUnauthenticated(String)
+    /// Der Ordner hat sich geändert, während er gesperrt wurde. Er bleibt, wie er jetzt ist,
+    /// und es gibt kein Paket.
+    case sourceChanged
+    /// Ein Programm hält etwas im Ordner offen, der gesperrt werden soll. Genannt werden die
+    /// Programme. Der Ordner bleibt, wie er ist, und es gibt kein Paket.
+    case sourceInUse(processNames: [String])
 }
 
 /// Das Paket eines geschützten Ordners: `Name.latchfold` mit `header.json` und `data.sparsebundle`.

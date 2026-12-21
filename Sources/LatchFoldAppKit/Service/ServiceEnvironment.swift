@@ -67,8 +67,15 @@ public struct ServiceEnvironment: Sendable {
             keys: SecureEnclaveKeyProvider(protection: .deviceOnly),
             record: FileBlobStore(url: locations.configurationKey)
         )
+        let journalKeys = HardwareConfigurationKeyStore(
+            keys: SecureEnclaveKeyProvider(protection: .deviceOnly),
+            record: FileBlobStore(url: locations.journalKey),
+            purpose: .journal
+        )
         return ServiceEnvironment(
-            vault: VaultEngine(images: DiskImageTools.preferred(), journalDirectory: locations.journal),
+            vault: VaultEngine(
+                images: DiskImageTools.preferred(), journalDirectory: locations.journal, journalKeys: journalKeys
+            ),
             store: ConfigurationStore(keys: keyStore, blobs: FileBlobStore(url: locations.configuration)),
             kdf: Argon2idKeyDerivation(),
             kdfParameters: .argon2idDefault,

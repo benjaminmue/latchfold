@@ -99,7 +99,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LatchFoldEngineTests",
-            dependencies: ["LatchFoldEngine"],
+            dependencies: ["LatchFoldEngine", "LatchFoldTestSupport"],
             path: "Tests/LatchFoldEngineTests"
         ),
         .testTarget(

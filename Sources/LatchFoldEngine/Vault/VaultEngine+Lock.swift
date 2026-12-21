@@ -15,6 +15,11 @@ extension VaultEngine {
     /// Original prüfen, aushängen, Header schreiben, und erst dann den Klartext löschen.
     /// Scheitert ein Schritt davor, bleibt der Ordner, wie er war.
     ///
+    /// Der Ordner darf sich währenddessen nicht ändern. Hält ein Programm darin etwas offen,
+    /// wirft der Vorgang `VaultError.sourceInUse`. Sieht der Ordner vor dem Löschen nicht mehr
+    /// aus wie vor dem Kopieren, wirft er `VaultError.sourceChanged`. In beiden Fällen bleibt
+    /// der Ordner mit allem, was inzwischen darin steht, und es gibt kein Paket.
+    ///
     /// - Parameters:
     ///   - header: Aus `VaultHeader.create`. Muss zu `folderKey` gehören.
     /// - Returns: Das Paket am Ort des Ordners.
@@ -40,8 +45,14 @@ extension VaultEngine {
         let package = VaultPackage(protecting: folder)
         let entry = JournalEntry(operation: .lock, package: package)
         try requirePlainFolder(package.folder)
-        for occupied in [entry.destination, entry.staging] where FileManager.default.fileExists(atPath: occupied) {
+        for occupied in [entry.destination, entry.staging, entry.retiredSourceURL.path]
+        where FileManager.default.fileExists(atPath: occupied) {
             throw VaultError.destinationExists(occupied)
+        }
+        // Wer jetzt schon etwas offen hält, schriebe auch während des Sperrens weiter.
+        let holders = openFiles(package.folder).processNames
+        guard holders.isEmpty else {
+            throw VaultError.sourceInUse(processNames: holders)
         }
 
         // Zuerst die Namen, dann der Inhalt: ein reservierter Eintrag wird so nie geöffnet.
@@ -70,7 +81,8 @@ extension VaultEngine {
         let passphrase = folderKey.hexPassphrase
         try progress(.prepared)
 
-        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: true)
+        try createStaging(for: entry)
+        try FileManager.default.createDirectory(at: mountpoint, withIntermediateDirectories: false)
         try images.create(
             image: staged.image,
             capacityBytes: plan.imageCapacityBytes,
@@ -90,6 +102,9 @@ extension VaultEngine {
         // Ordners inzwischen etwas anderes, etwa ein symbolischer Link, dem `ditto` folgen
         // würde, wird nichts kopiert.
         try requirePlainFolder(entry.sourceURL)
+        // Der Zustand vor dem Kopieren. Was sich danach am Original ändert, steht nicht sicher
+        // in der Kopie, auch wenn der Vergleich der Inhalte gleich noch stimmt.
+        let sourceFingerprint = try TreeFingerprint.scan(entry.sourceURL)
         try copyContents(of: entry.sourceURL, to: mountpoint)
         try progress(.contentCopied)
 
@@ -106,14 +121,11 @@ extension VaultEngine {
         try hideExtension(of: staged.url)
         try progress(.headerWritten)
 
-        try commit(entry, progress: progress)
+        try commit(entry, sourceFingerprint: sourceFingerprint, progress: progress)
     }
 
-    /// Ein gewöhnlicher Ordner: kein symbolischer Link und kein eingehängtes Volume, also auch
-    /// kein gerade entsperrter Ordner.
     private func requirePlainFolder(_ folder: URL) throws {
-        let type = try? FileManager.default.attributesOfItem(atPath: folder.path)[.type] as? FileAttributeType
-        guard type == .typeDirectory, !MountTable.isMountpoint(folder) else {
+        guard isPlainFolder(folder) else {
             throw VaultError.notAFolder(folder.path)
         }
     }

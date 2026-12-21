@@ -122,6 +122,7 @@
 "failure.specialFile" = "The folder contains “%@”, which is a pipe, a socket or a device file. Such entries cannot be locked. Remove it first.";
 "failure.volumeReplaced" = "The contents of this folder were erased from outside LatchFold: its volume was erased or reformatted. Unlock the folder once and confirm the warning there, then try again.";
 "failure.verificationFailed" = "The copy did not match the original. Nothing was deleted.";
+"failure.sourceChanged" = "The folder changed while it was being locked. Nothing was lost; try again.";
 "failure.notAFolder" = "This is not an ordinary folder.";
 "failure.offline" = "The folder cannot be reached. Is its drive connected?";
 "failure.unexpected" = "Unexpected error: %@";

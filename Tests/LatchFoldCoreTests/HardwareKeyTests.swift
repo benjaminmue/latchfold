@@ -277,6 +277,28 @@ private struct UnavailableKeyProvider: KeyAgreementKeyProvider {
         #expect(throws: CipherError.authenticationFailed) { try store.loadKey() }
     }
 
+    /// Jeder Zweck hat seinen eigenen Schlüssel: ein Eintrag für die Konfiguration öffnet sich
+    /// nicht als Schlüssel der Journale und umgekehrt. Ohne Angabe gilt die Konfiguration.
+    @Test func purposesDoNotOpenEachOther() throws {
+        typealias Store = HardwareConfigurationKeyStore<SoftwareKeyProvider, InMemoryStore>
+        #expect(Store.Purpose.allCases.map(\.rawValue) == ["latchfold.config-key.v1", "latchfold.journal-key.v1"])
+        for purpose in Store.Purpose.allCases {
+            let record = InMemoryStore()
+            try HardwareConfigurationKeyStore(keys: keys, record: record, purpose: purpose).storeKey(key)
+            for reader in Store.Purpose.allCases {
+                let store = HardwareConfigurationKeyStore(keys: keys, record: record, purpose: reader)
+                if reader == purpose {
+                    #expect(try store.loadKey() == key)
+                } else {
+                    #expect(throws: CipherError.authenticationFailed) { try store.loadKey() }
+                }
+            }
+            if purpose == .configuration {
+                #expect(try HardwareConfigurationKeyStore(keys: keys, record: record).loadKey() == key)
+            }
+        }
+    }
+
     @Test func failuresAreNotSwallowed() {
         let unwritable = HardwareConfigurationKeyStore(keys: keys, record: InMemoryStore(failsOnWrite: true))
         #expect(throws: StoreFailure.unavailable) { try unwritable.storeKey(key) }

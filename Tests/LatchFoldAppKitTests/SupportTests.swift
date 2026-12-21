@@ -45,6 +45,8 @@ import Testing
         #expect(FailureReason(VaultError.specialFile(relativePath: "sub/pipe")) == .specialFile(relativePath: "sub/pipe"))
         #expect(FailureReason(VaultError.volumeReplaced) == .volumeReplaced)
         #expect(FailureReason(VaultError.verificationFailed(relativePath: "a.txt")) == .verificationFailed)
+        #expect(FailureReason(VaultError.sourceChanged) == .sourceChanged)
+        #expect(FailureReason(VaultError.sourceInUse(processNames: ["Editor"])) == .inUse)
         #expect(FailureReason(VaultError.notAFolder("/a")) == .notAFolder)
         #expect(FailureReason(PasswordPolicyError.tooShort(minimum: 12)) == .passwordTooShort(minimum: 12))
         #expect(FailureReason(PasswordPolicyError.mismatch) == .passwordMismatch)
@@ -143,6 +145,14 @@ struct LiveEnvironmentTests {
         #expect(!vault.touchIDEnabled)
         let locked = try await service.lock(folder: folder, vault: vault)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
+        // Das Journal des Sperrens war authentifiziert: sein Schlüssel liegt gewickelt neben der
+        // Konfiguration, für seinen eigenen Zweck, und das Journal selbst ist wieder weg.
+        let journalKey = HardwareConfigurationKeyStore(
+            keys: SecureEnclaveKeyProvider(protection: .deviceOnly),
+            record: FileBlobStore(url: locations.journalKey), purpose: .journal
+        )
+        #expect(try journalKey.loadKey()?.count == 32)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: locations.journal.path).isEmpty)
 
         // Auf der Disk liegt nur Chiffretext, und ein zweiter Dienst liest ihn wieder.
         let stored = try Data(contentsOf: locations.configuration)

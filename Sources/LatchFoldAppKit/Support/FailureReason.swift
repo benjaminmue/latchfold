@@ -14,6 +14,8 @@ public enum FailureReason: Equatable, Sendable {
     /// Im Ordner liegt eine FIFO, ein Socket oder eine Gerätedatei.
     case specialFile(relativePath: String)
     case verificationFailed
+    /// Der Ordner hat sich geändert, während er gesperrt wurde. Er ist unverändert da.
+    case sourceChanged
     case notAFolder
     case passwordTooShort(minimum: Int)
     case passwordMismatch
@@ -25,7 +27,7 @@ public enum FailureReason: Equatable, Sendable {
 
     public init(_ error: any Error) {
         switch error {
-        case DiskImageError.inUse:
+        case DiskImageError.inUse, VaultError.sourceInUse:
             self = .inUse
         case VaultError.insufficientSpace(let required, let available):
             self = .insufficientSpace(requiredBytes: required, availableBytes: available)
@@ -39,6 +41,8 @@ public enum FailureReason: Equatable, Sendable {
             self = .volumeReplaced
         case VaultError.verificationFailed:
             self = .verificationFailed
+        case VaultError.sourceChanged:
+            self = .sourceChanged
         case VaultError.notAFolder:
             self = .notAFolder
         case PasswordPolicyError.tooShort(let minimum):

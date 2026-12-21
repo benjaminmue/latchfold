@@ -1,5 +1,6 @@
 import Foundation
 import LatchFoldCore
+import LatchFoldTestSupport
 import Testing
 @testable import LatchFoldEngine
 
@@ -8,6 +9,8 @@ struct Sandbox {
     static let namePrefix = "latchfold-engine-tests-"
 
     let root: URL
+    /// Schlüssel der Journale. Alle Engines eines Tests teilen ihn, wie Läufe derselben App.
+    let journalKeys = InMemoryStore()
 
     init() throws {
         let directory = FileManager.default.temporaryDirectory
@@ -23,11 +26,19 @@ struct Sandbox {
 
     func url(_ name: String) -> URL { root.appendingPathComponent(name) }
 
+    var journal: VaultJournal {
+        VaultJournal(directory: journalDirectory, keys: journalKeys)
+    }
+
     func engine(
         images: any DiskImageTool = DiskImageTools.preferred(),
-        space: any VolumeSpaceProviding = SystemVolumeSpace()
+        space: any VolumeSpaceProviding = SystemVolumeSpace(),
+        openFiles: @escaping @Sendable (URL) -> OpenFilesReport = OpenFileScanner.scan(below:)
     ) -> VaultEngine {
-        VaultEngine(images: images, journalDirectory: journalDirectory, space: space)
+        VaultEngine(
+            images: images, journalDirectory: journalDirectory, journalKeys: journalKeys,
+            space: space, openFiles: openFiles
+        )
     }
 
     /// Ordner mit Inhalt, der die heiklen Fälle abdeckt: Unterordner, leerer Ordner, Umlaute,

@@ -285,7 +285,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             #expect(!engine.isUnlocked(package) && !exists(folder) && package.isComplete)
             #expect(try !isHidden(package.url))
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
             #expect(try package.readHeader().volumeID == created)
 
             // Mit bestätigter Warnung öffnet das leere Volume und gilt von da an als das richtige.
@@ -394,7 +394,8 @@ private func visibleNames(in directory: URL) throws -> [String] {
     @Test func lockWithoutIcon() throws {
         try withSandbox { sandbox in
             let engine = VaultEngine(
-                images: DiskImageTools.preferred(), journalDirectory: sandbox.journalDirectory, folderIcon: nil
+                images: DiskImageTools.preferred(), journalDirectory: sandbox.journalDirectory,
+                journalKeys: sandbox.journalKeys, folderIcon: nil
             )
             let vault = try TestVault.shared.get()
             let package = try engine.lock(folder: sandbox.makeFolder(), header: vault.header, folderKey: vault.folderKey)
@@ -424,7 +425,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
     private func expectUntouched(_ sandbox: Sandbox, folder: URL, original: TreeManifest) throws {
         #expect(try contents(of: folder) == original)
         #expect(try visibleNames(in: sandbox.root).filter { $0 != "journal" } == [folder.lastPathComponent])
-        try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+        try #expect(sandbox.journal.pendingFiles().isEmpty)
         #expect(!MountTable.isMountpoint(folder))
     }
 
@@ -444,7 +445,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             let folder = try sandbox.makeFolder()
             try FileManager.default.createSymbolicLink(at: sandbox.url("alias"), withDestinationURL: folder)
             #expect(throws: VaultError.notAFolder(sandbox.url("alias").path)) { try lock(sandbox.url("alias")) }
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
 
             // Ein entsperrter Ordner ist ein Volume und lässt sich nicht noch einmal sperren.
             let package = try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
@@ -468,12 +469,15 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             try FileManager.default.removeItem(at: package)
 
-            let leftover = sandbox.url(".Tax 2026.latchfold-locking")
-            try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: false)
-            #expect(throws: VaultError.destinationExists(leftover.path)) {
-                try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+            // Der Ort der Kopie und der Ort, an den das Original vor dem Löschen rückt.
+            for name in [".Tax 2026.latchfold-locking", ".Tax 2026.latchfold-original"] {
+                let leftover = sandbox.url(name)
+                try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: false)
+                #expect(throws: VaultError.destinationExists(leftover.path)) {
+                    try engine.lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
+                }
+                try FileManager.default.removeItem(at: leftover)
             }
-            try FileManager.default.removeItem(at: leftover)
             try expectUntouched(sandbox, folder: folder, original: original)
         }
     }
@@ -489,7 +493,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
                 try sandbox.engine().lock(folder: folder, header: vault.header, folderKey: vault.folderKey)
             }
             #expect(exists(folder.appendingPathComponent(name)))
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
         }
     }
 
@@ -558,11 +562,14 @@ private func visibleNames(in directory: URL) throws -> [String] {
             #expect(plan.imageCapacityBytes == 1 << 30)
             let roomy = try VaultEngine(
                 images: DiskImageTools.preferred(), journalDirectory: sandbox.url("other-journal"),
+                journalKeys: sandbox.journalKeys,
                 space: FixedSpace(available: 1 << 39, total: 1 << 40)
             ).prepareLock(of: folder, header: vault.header, folderKey: vault.folderKey)
             #expect(roomy.imageCapacityBytes == SpaceRequirement.minimumImageCapacityBytes)
-            #expect(plan.entry == JournalEntry(id: plan.entry.id, operation: .lock, package: VaultPackage(protecting: folder)))
-            #expect(try VaultJournal(directory: sandbox.journalDirectory).pendingFiles().count == 1)
+            #expect(plan.entry == JournalEntry(
+                id: plan.entry.id, marker: plan.entry.marker, operation: .lock, package: VaultPackage(protecting: folder)
+            ))
+            #expect(try sandbox.journal.pendingFiles().count == 1)
         }
     }
 
@@ -642,7 +649,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
                 try engine.runLock(plan, header: vault.header, folderKey: vault.folderKey, progress: recorder.handle)
             }
             #expect(recorder.steps.last == step)
-            let journalFile = VaultJournal(directory: sandbox.journalDirectory).file(for: plan.entry)
+            let journalFile = sandbox.journal.file(for: plan.entry)
             #expect(exists(journalFile))
 
             // Vor dem Vermerk "geprüft" ist der Klartext in jedem Fall noch vollständig da.
@@ -657,7 +664,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             let reports = try afterRestart.recoverPendingOperations()
             let expected: RecoveryOutcome = reached < committed ? .rolledBack : .completed
             #expect(reports == [RecoveryReport(journal: journalFile, outcome: expected)])
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
             try #expect(afterRestart.recoverPendingOperations().isEmpty)
 
             if reached < committed {
@@ -702,7 +709,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
                 progress: StepRecorder(failingAt: step).handle
             )
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
             try engine.unlock(package: package, folderKey: vault.folderKey)
             #expect(try contents(of: folder) == original)
             try engine.relock(package: package)
@@ -737,7 +744,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
     /// Der Ordner ist wieder ein gewöhnlicher Ordner, ohne Reste des Volumes.
     private func expectRestored(_ sandbox: Sandbox, folder: URL, content: TreeManifest) throws {
         #expect(try visibleNames(in: sandbox.root) == ["Tax 2026", "journal"])
-        try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+        try #expect(sandbox.journal.pendingFiles().isEmpty)
         #expect(!MountTable.isMountpoint(folder))
         #expect(try TreeManifest.scan(folder, hashing: true) == content)
         #expect(VolumeRoot.systemNames.allSatisfy { !exists(folder.appendingPathComponent($0)) })
@@ -800,7 +807,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             try FileManager.default.removeItem(at: package.folder)
 
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
             #expect(package.isComplete)
         }
     }
@@ -816,7 +823,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
             #expect(try visibleNames(in: package.url) == ["data.sparsebundle", "header.json"])
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
 
             try engine.unlock(package: package, folderKey: vault.folderKey)
             #expect(try contents(of: package.folder) == original)
@@ -871,7 +878,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             #expect(throws: Interrupted(step: step)) {
                 try engine.runRemoval(entry, folderKey: vault.folderKey, progress: StepRecorder(failingAt: step).handle)
             }
-            let journalFile = VaultJournal(directory: sandbox.journalDirectory).file(for: entry)
+            let journalFile = sandbox.journal.file(for: entry)
             #expect(exists(journalFile))
 
             let sequence = VaultStep.removeProtectionSequence
@@ -909,7 +916,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
             #expect(try visibleNames(in: package.url) == ["data.sparsebundle", "header.json"])
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
         }
     }
 
@@ -1098,7 +1105,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
             }
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026", "journal"])
             #expect(try TreeManifest.scan(folder, hashing: true) == original)
-            try #expect(VaultJournal(directory: sandbox.journalDirectory).pendingFiles().isEmpty)
+            try #expect(sandbox.journal.pendingFiles().isEmpty)
 
             // Entschützen bricht nach dem Kopieren ab, und der Prozess stirbt dabei.
             let (package, _) = try lockPlantingSystemItems(sandbox, engine: engine, folder: folder)
@@ -1108,7 +1115,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
                     entry, folderKey: vault.folderKey, progress: StepRecorder(failingAt: .contentCopied).handle
                 )
             }
-            let journalFile = VaultJournal(directory: sandbox.journalDirectory).file(for: entry)
+            let journalFile = sandbox.journal.file(for: entry)
             #expect(try sandbox.engine().recoverPendingOperations() == [RecoveryReport(journal: journalFile, outcome: .rolledBack)])
             #expect(try visibleNames(in: sandbox.root) == ["Tax 2026.latchfold", "journal"])
             #expect(try visibleNames(in: package.url) == ["data.sparsebundle", "header.json"])
@@ -1203,7 +1210,8 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
-    /// Ein Journal mit fremden Pfaden wird nicht ausgeführt. Nichts wird gelöscht.
+    /// Ein Journal mit fremden Pfaden wird nicht ausgeführt, auch wenn sein Prüfwert stimmt.
+    /// Nichts wird gelöscht.
     @Test func tamperedJournalDeletesNothing() throws {
         try withSandbox { sandbox in
             let precious = try sandbox.makeFolder("Precious")
@@ -1213,9 +1221,9 @@ private func visibleNames(in directory: URL) throws -> [String] {
             json["staging"] = precious.path
             json["source"] = precious.path
             json["phase"] = "committed"
-            try FileManager.default.createDirectory(at: sandbox.journalDirectory, withIntermediateDirectories: true)
-            let file = sandbox.journalDirectory.appendingPathComponent("\(honest.id.uuidString).json")
-            try JSONSerialization.data(withJSONObject: json).write(to: file)
+            let tampered = try JSONDecoder().decode(JournalEntry.self, from: JSONSerialization.data(withJSONObject: json))
+            try sandbox.journal.write(tampered)
+            let file = sandbox.journal.file(for: tampered)
 
             let reports = try sandbox.engine().recoverPendingOperations()
             #expect(reports == [
@@ -1231,8 +1239,11 @@ private func visibleNames(in directory: URL) throws -> [String] {
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let before = try contents(of: folder)
-            let journal = VaultJournal(directory: sandbox.journalDirectory)
-            let entry = JournalEntry(operation: .lock, package: VaultPackage(protecting: folder), phase: .committed)
+            let journal = sandbox.journal
+            let entry = JournalEntry(
+                operation: .lock, package: VaultPackage(protecting: folder),
+                phase: .committed, sourceFingerprint: try TreeFingerprint.scan(folder)
+            )
             try journal.write(entry)
 
             let reports = try sandbox.engine().recoverPendingOperations()
@@ -1245,17 +1256,19 @@ private func visibleNames(in directory: URL) throws -> [String] {
         }
     }
 
-    /// Ein Journal mit stimmigen Pfaden, das aber niemand von LatchFold geschrieben hat: es
-    /// nennt einen fremden Ordner als Original und einen leeren Nachbarn als fertiges Paket.
-    /// Ohne lesbaren Header am Ziel wird das Original nicht gelöscht, auch nicht, wenn im
-    /// Nachbarn Dateien mit den richtigen Namen liegen.
+    /// Ein Journal mit stimmigen Pfaden und gültigem Prüfwert, zu dem es aber nie eine Kopie
+    /// gab: es nennt einen fremden Ordner als Original und einen Nachbarn als fertiges Paket.
+    /// Ohne die Marke des Vorgangs und ohne lesbaren Header am Ziel wird das Original nicht
+    /// gelöscht, auch nicht, wenn im Nachbarn Dateien mit den richtigen Namen liegen.
     @Test func committedJournalWithAFakePackageKeepsTheSource() throws {
         try withSandbox { sandbox in
             let victim = try sandbox.makeFolder("Documents")
             let before = try contents(of: victim)
             let fake = VaultPackage(protecting: victim)
-            let journal = VaultJournal(directory: sandbox.journalDirectory)
-            let entry = JournalEntry(operation: .lock, package: fake, phase: .committed)
+            let journal = sandbox.journal
+            let entry = JournalEntry(
+                operation: .lock, package: fake, phase: .committed, sourceFingerprint: try TreeFingerprint.scan(victim)
+            )
             try journal.write(entry)
             let file = journal.file(for: entry)
             let refused = [
@@ -1264,6 +1277,13 @@ private func visibleNames(in directory: URL) throws -> [String] {
 
             try FileManager.default.createDirectory(at: fake.image, withIntermediateDirectories: true)
             #expect(try sandbox.engine().recoverPendingOperations() == refused)
+            try Data("{}".utf8).write(to: fake.header)
+            #expect(try sandbox.engine().recoverPendingOperations() == refused)
+            // Mit einem echten Header, aber ohne Marke.
+            try fake.writeHeader(TestVault.shared.get().header)
+            #expect(try sandbox.engine().recoverPendingOperations() == refused)
+            // Mit der Marke, aber ohne lesbaren Header.
+            try OperationMarker.set(entry.marker, on: fake.url)
             try Data("{}".utf8).write(to: fake.header)
             #expect(try sandbox.engine().recoverPendingOperations() == refused)
 
@@ -1277,7 +1297,7 @@ private func visibleNames(in directory: URL) throws -> [String] {
         try withSandbox { sandbox in
             let folder = try sandbox.makeFolder()
             let before = try contents(of: folder)
-            let journal = VaultJournal(directory: sandbox.journalDirectory)
+            let journal = sandbox.journal
             let entry = JournalEntry(operation: .lock, package: VaultPackage(protecting: folder))
             try journal.write(entry)
             #expect(try sandbox.engine().recoverPendingOperations() == [

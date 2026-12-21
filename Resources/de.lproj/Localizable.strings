@@ -122,6 +122,7 @@
 "failure.specialFile" = "Der Ordner enthält «%@». Das ist eine Pipe, ein Socket oder eine Gerätedatei. Solche Einträge lassen sich nicht sperren. Entferne den Eintrag zuerst.";
 "failure.volumeReplaced" = "Der Inhalt dieses Ordners wurde an LatchFold vorbei gelöscht: sein Volume wurde gelöscht oder neu formatiert. Entsperre den Ordner einmal und bestätige dort die Warnung, dann versuche es erneut.";
 "failure.verificationFailed" = "Die Kopie stimmte nicht mit dem Original überein. Es wurde nichts gelöscht.";
+"failure.sourceChanged" = "Der Ordner hat sich während des Sperrens geändert. Es ging nichts verloren. Versuche es erneut.";
 "failure.notAFolder" = "Das ist kein gewöhnlicher Ordner.";
 "failure.offline" = "Der Ordner ist nicht erreichbar. Ist sein Laufwerk angeschlossen?";
 "failure.unexpected" = "Unerwarteter Fehler: %@";
