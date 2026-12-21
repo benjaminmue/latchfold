@@ -69,8 +69,10 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             ]
         ),
-        // Die Finder-Erweiterung. Ihr Einstieg ist `NSExtensionMain` aus Foundation, ein
-        // eigenes `main` gibt es nicht. `scripts/build-app.sh` legt das Programm ins `.appex`.
+        // Die Finder-Erweiterung. Ihr `main` (ExtensionEntry.swift) übergibt sofort an
+        // `NSExtensionMain` aus Foundation. Ein eigenes `main` statt `-e _NSExtensionMain`,
+        // weil SwiftPM 6.3 beim Bauen der Tests jedes Programm auf `<Ziel>_main` umleitet.
+        // `scripts/build-app.sh` legt das Programm ins `.appex`.
         .executableTarget(
             name: "LatchFoldFinder",
             dependencies: ["LatchFoldBridge"],
@@ -78,7 +80,7 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-parse-as-library", "-application-extension"])],
             linkerSettings: [
                 .linkedFramework("FinderSync"),
-                .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-Xlinker", "-application_extension"]),
+                .unsafeFlags(["-Xlinker", "-application_extension"]),
             ]
         ),
         // Testhelfer, die mehrere Testmodule brauchen.
