@@ -18,7 +18,7 @@ let package = Package(
         .package(url: "https://github.com/jedisct1/swift-sodium", exact: "0.12.0"),
         // Updates der App. Nur das Programm der App hängt daran, keine der Bibliotheken.
         // Das Framework legt `scripts/build-app.sh` ins Bundle.
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1"),
     ],
     targets: [
         // Reine Logik ohne UI, ohne Disk-Images und ohne Hardware.
